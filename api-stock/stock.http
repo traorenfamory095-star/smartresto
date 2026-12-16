@@ -1,0 +1,22 @@
+@url = http://127.0.0.1:3001
+
+### Liste des ingrédients
+GET {{url}}/ingredients
+
+### Alertes de stock
+GET {{url}}/ingredients/alertes
+
+### Identifiant invalide (attendu : 400)
+GET {{url}}/ingredients/abc
+
+### Sortie trop grande (attendu : 409), remplace l'id par un vrai
+POST {{url}}/mouvementsStock
+Content-Type: application/json
+
+{ "ingredientId": "COLLE_UN_ID_ICI", "type": "sortie", "quantite": 99999 }
+
+### Entrée de stock (attendu : 201)
+POST {{url}}/mouvementsStock
+Content-Type: application/json
+
+{ "ingredientId": "COLLE_UN_ID_ICI", "type": "entree", "quantite": 5, "motif": "Réception test" }
