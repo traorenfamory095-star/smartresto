@@ -22,6 +22,16 @@ describe('creerErreurApi', () => {
     expect(creerErreurApi({ statusCode: 400 }).message).toContain('400')
   })
 
+  it('affiche le message de l’API pour un refus 4xx', () => {
+    const erreur = creerErreurApi({ statusCode: 409, data: { message: 'Transition interdite : en_attente vers payee', details: {} } })
+    expect(erreur.statut).toBe(409)
+    expect(erreur.message).toBe('Transition interdite : en_attente vers payee')
+  })
+
+  it('garde le message générique pour une erreur 500, même si l’API en envoie un', () => {
+    expect(creerErreurApi({ statusCode: 500, data: { message: 'stack interne' } }).message).toContain('serveur')
+  })
+
   it('renvoie toujours une Error qui garde la cause', () => {
     const origine = { statusCode: 404 }
     const erreur = creerErreurApi(origine)

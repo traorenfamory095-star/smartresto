@@ -1,87 +1,95 @@
 import { describe, it, expect } from 'vitest'
-import { creerCommandeAvecLignes, maintenantLocal } from '../../composables/useCommandes.js'
+import { creerCommandeAvecLignes, maintenantLocal, memeId } from '../../composables/useCommandes.js'
+
+// Identifiants MongoDB : du texte (ObjectId), comme ceux de db/ après « npm run db:import ».
+const TABLE = '650000003915396b00000004'
+const SERVEUR = '65000000d06d460f00000003'
 
 const donnees = {
-  tableId: '4',
-  serveurId: 3,
-  nbCouverts: 2,
+  tableId: TABLE,
+  serveurId: SERVEUR,
+  nbCouverts: '2', // vient d'un <input type="number"> : texte
   note: 'Allergie',
   lignes: [
-    { platId: 13, quantite: 2, prixUnitaire: 11, remarque: 'Grillé' },
-    { platId: 17, quantite: 1, prixUnitaire: 2, remarque: '' },
-    { platId: 5, quantite: 1, prixUnitaire: 8, remarque: '' },
+    { platId: '650000009379f7e00000000d', nom: 'Tilapia', quantite: 2, prixUnitaire: 11, remarque: 'Grillé' },
+    { platId: '650000009379f7e000000011', nom: 'Café', quantite: 1, prixUnitaire: 2, remarque: '' },
   ],
 }
 
-// Faux serveur en mémoire : on peut lui dire de refuser la N-ième création de ligne.
-function fauxApi({ echecLigne = null, echecSuppression = false, commandesDeLaTable = [] } = {}) {
-  const journal = { crees: [], supprimes: [] }
-  let compteLignes = 0
+// Faux serveur en mémoire : il note chaque requête.
+function fauxApi({ commandesDeLaTable = [], echec = null } = {}) {
+  const journal = { lectures: [], crees: [] }
   return {
     journal,
-    async lire() { return commandesDeLaTable },
-    async creer(chemin, corps) {
-      if (chemin === '/lignesCommande') {
-        compteLignes += 1
-        if (compteLignes === echecLigne) throw new Error('500')
-      }
-      const cree = { id: 100 + journal.crees.length, ...corps }
-      journal.crees.push({ chemin, ...cree })
-      return cree
+    async lire(chemin, parametres) {
+      journal.lectures.push([chemin, parametres])
+      return commandesDeLaTable
     },
-    async supprimer(chemin) {
-      if (echecSuppression) throw new Error('500')
-      journal.supprimes.push(chemin)
+    async creer(chemin, corps) {
+      if (echec) throw echec
+      journal.crees.push([chemin, corps])
+      return { id: '6b24463d111e2b99d4a49d4a', statut: 'en_attente', ...corps }
     },
   }
 }
 
-describe('creerCommandeAvecLignes : succès', () => {
-  it('crée la commande puis toutes ses lignes, en attente', async () => {
+describe('creerCommandeAvecLignes : une seule requête', () => {
+  it('envoie POST /commandes avec les lignes, en une fois', async () => {
     const api = fauxApi()
     const c = await creerCommandeAvecLignes(api, donnees)
-    const crees = api.journal.crees
-    expect(crees[0]).toMatchObject({ chemin: '/commandes', statut: 'en_attente', tableId: 4, serveurId: 3, nbCouverts: 2 })
-    expect(crees.filter((x) => x.chemin === '/lignesCommande')).toHaveLength(3)
-    expect(crees[1]).toMatchObject({ commandeId: c.id, platId: 13, quantite: 2, prixUnitaire: 11, statutCuisine: 'en_attente', remarque: 'Grillé' })
-    expect(c.lignes).toHaveLength(3)
-    expect(api.journal.supprimes).toEqual([])
+    expect(api.journal.crees).toHaveLength(1)
+    const [chemin, corps] = api.journal.crees[0]
+    expect(chemin).toBe('/commandes')
+    expect(corps).toEqual({
+      tableId: TABLE,
+      serveurId: SERVEUR,
+      nbCouverts: 2,
+      note: 'Allergie',
+      lignes: [
+        { platId: '650000009379f7e00000000d', quantite: 2, remarque: 'Grillé' },
+        { platId: '650000009379f7e000000011', quantite: 1, remarque: '' },
+      ],
+    })
+    expect(c.id).toBe('6b24463d111e2b99d4a49d4a')
   })
-})
 
-describe('creerCommandeAvecLignes : aucune commande orpheline', () => {
-  it('si la 3e ligne échoue, supprime les 2 lignes créées ET la commande', async () => {
-    const api = fauxApi({ echecLigne: 3 })
-    await expect(creerCommandeAvecLignes(api, donnees)).rejects.toThrow('Rien n\'a été créé')
-    const idCommande = api.journal.crees[0].id
-    expect(api.journal.supprimes).toHaveLength(3)
-    expect(api.journal.supprimes).toContain(`/commandes/${idCommande}`)
-    const lignesCreees = api.journal.crees.filter((x) => x.chemin === '/lignesCommande')
-    expect(lignesCreees).toHaveLength(2)
-    for (const l of lignesCreees) expect(api.journal.supprimes).toContain(`/lignesCommande/${l.id}`)
-  })
-  it('si la 1re ligne échoue, supprime la commande', async () => {
-    const api = fauxApi({ echecLigne: 1 })
-    await expect(creerCommandeAvecLignes(api, donnees)).rejects.toThrow()
-    expect(api.journal.supprimes).toContain(`/commandes/${api.journal.crees[0].id}`)
-  })
-  it('si la commande elle-même échoue, il n’y a rien à défaire', async () => {
+  it('n’envoie jamais prixUnitaire, statut, statutCuisine ni creeLe : c’est le serveur qui décide', async () => {
     const api = fauxApi()
-    api.creer = async () => { throw new Error('500') }
-    await expect(creerCommandeAvecLignes(api, donnees)).rejects.toThrow('500')
-    expect(api.journal.supprimes).toEqual([])
+    await creerCommandeAvecLignes(api, donnees)
+    const [, corps] = api.journal.crees[0]
+    for (const champ of ['statut', 'creeLe', 'prixUnitaire']) expect(corps).not.toHaveProperty(champ)
+    for (const ligne of corps.lignes) {
+      expect(ligne).not.toHaveProperty('prixUnitaire')
+      expect(ligne).not.toHaveProperty('statutCuisine')
+      expect(ligne).not.toHaveProperty('nom')
+    }
   })
-  it('signale un nettoyage impossible, avec le numéro de la commande à vérifier', async () => {
-    const api = fauxApi({ echecLigne: 2, echecSuppression: true })
-    const erreur = await creerCommandeAvecLignes(api, donnees).catch((e) => e)
-    expect(erreur.nettoyageIncomplet).toBe(true)
-    expect(erreur.message).toContain(`n°${api.journal.crees[0].id}`)
+
+  it('garde les identifiants en texte (pas de Number())', async () => {
+    const api = fauxApi()
+    await creerCommandeAvecLignes(api, donnees)
+    const [, corps] = api.journal.crees[0]
+    expect(typeof corps.tableId).toBe('string')
+    expect(typeof corps.lignes[0].platId).toBe('string')
+    expect(api.journal.lectures[0]).toEqual(['/commandes', { tableId: TABLE }])
+  })
+
+  it('laisse le serveur choisir l’utilisateur connecté quand serveurId est absent', async () => {
+    const api = fauxApi()
+    await creerCommandeAvecLignes(api, { ...donnees, serveurId: null })
+    expect(api.journal.crees[0][1]).not.toHaveProperty('serveurId')
+  })
+
+  it('transmet tel quel le refus du serveur (ex. 409), sans rien défaire à la main', async () => {
+    const refus = Object.assign(new Error('Cette table a déjà une commande en cours'), { statut: 409 })
+    const api = fauxApi({ echec: refus })
+    await expect(creerCommandeAvecLignes(api, donnees)).rejects.toBe(refus)
   })
 })
 
-describe('creerCommandeAvecLignes : règles', () => {
+describe('creerCommandeAvecLignes : règles côté client', () => {
   it('refuse une table qui a déjà une commande ouverte, sans rien créer', async () => {
-    const api = fauxApi({ commandesDeLaTable: [{ id: 9, statut: 'prete' }] })
+    const api = fauxApi({ commandesDeLaTable: [{ id: 'x', statut: 'prete' }] })
     await expect(creerCommandeAvecLignes(api, donnees)).rejects.toThrow('déjà une commande')
     expect(api.journal.crees).toEqual([])
   })
@@ -91,6 +99,18 @@ describe('creerCommandeAvecLignes : règles', () => {
   })
   it('refuse un panier vide', async () => {
     await expect(creerCommandeAvecLignes(fauxApi(), { ...donnees, lignes: [] })).rejects.toThrow('au moins un plat')
+  })
+  it('refuse une commande sans table', async () => {
+    await expect(creerCommandeAvecLignes(fauxApi(), { ...donnees, tableId: '' })).rejects.toThrow('table')
+  })
+})
+
+describe('memeId', () => {
+  it('compare des identifiants en texte, même mélangés à d’anciens nombres', () => {
+    expect(memeId('650000003915396b00000001', '650000003915396b00000001')).toBe(true)
+    expect(memeId(6, '6')).toBe(true)
+    expect(memeId('a', 'b')).toBe(false)
+    expect(memeId(null, null)).toBe(false)
   })
 })
 

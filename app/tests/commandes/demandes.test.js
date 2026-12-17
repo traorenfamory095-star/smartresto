@@ -82,9 +82,12 @@ describe('prendreEnChargeDemande', () => {
     const commande = await prendreEnChargeDemande(api, { id: 1 }, options)
     expect(commande.id).toBe(50)
     const [creations] = [api.etat.ecritures.filter((e) => e[0] === 'POST')]
-    expect(creations[0][2]).toMatchObject({ tableId: 4, serveurId: 3, nbCouverts: 2, statut: 'en_attente' })
+    // Une seule création : POST /commandes avec ses lignes, sans prix (le serveur les copie).
+    expect(creations).toHaveLength(1)
+    expect(creations[0][1]).toBe('/commandes')
+    expect(creations[0][2]).toMatchObject({ tableId: '4', serveurId: '3', nbCouverts: 2 })
     expect(creations[0][2].note).toContain('Aline')
-    expect(creations[1][2]).toMatchObject({ commandeId: 50, platId: 13, quantite: 2, prixUnitaire: 11, remarque: 'Grillé' })
+    expect(creations[0][2].lignes).toEqual([{ platId: '13', quantite: 2, remarque: 'Grillé' }])
     expect(api.etat.ecritures.at(-1)).toEqual(['PATCH', '/demandes/1', { statut: 'traitee', commandeId: 50 }])
   })
 

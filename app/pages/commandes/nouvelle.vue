@@ -30,10 +30,10 @@ const recherche = ref('')
 const platsAffiches = computed(() => {
   const mot = recherche.value.trim().toLowerCase()
   return plats.value
-    .filter((p) => !categorieId.value || p.categorieId === Number(categorieId.value))
+    .filter((p) => !categorieId.value || memeId(p.categorieId, categorieId.value))
     .filter((p) => !mot || p.nom.toLowerCase().includes(mot))
 })
-const quantiteDuPlat = (id) => panier.lignes.value.find((l) => l.platId === id)?.quantite ?? 0
+const quantiteDuPlat = (id) => panier.lignes.value.find((l) => memeId(l.platId, id))?.quantite ?? 0
 
 const problemes = computed(() =>
   problemesCommande(
@@ -42,6 +42,7 @@ const problemes = computed(() =>
   ),
 )
 
+// Une seule requête POST /commandes (commande + lignes), sans prix : le serveur copie les prix.
 // Validation : une seule fois à la fois (le bouton est désactivé pendant l'envoi : pas de double clic).
 const envoi = ref(false)
 
@@ -85,8 +86,8 @@ async function valider() {
           <div class="grid gap-4 sm:grid-cols-2">
             <UiChamp v-model="panier.tableId.value" label="Table" as="select" requis>
               <option value="">Choisir une table</option>
-              <option v-for="t in tablesActives" :key="t.id" :value="t.id" :disabled="occupees.has(t.id)">
-                Table {{ t.numero }} · {{ t.capacite }} pl. · {{ t.zone }}{{ occupees.has(t.id) ? ' (occupée)' : '' }}
+              <option v-for="t in tablesActives" :key="t.id" :value="t.id" :disabled="occupees.has(String(t.id))">
+                Table {{ t.numero }} · {{ t.capacite }} pl. · {{ t.zone }}{{ occupees.has(String(t.id)) ? ' (occupée)' : '' }}
               </option>
             </UiChamp>
             <UiChamp v-model="panier.nbCouverts.value" label="Couverts" type="number" min="1" max="20" requis />
