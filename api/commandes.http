@@ -1,0 +1,39 @@
+# Extension VS Code « REST Client ». Relancez « npm run db:import » pour repartir de zéro.
+@api = http://localhost:3001
+
+### Santé
+GET {{api}}/sante
+
+### Liste filtrée et triée
+GET {{api}}/commandes?statut=en_attente&_sort=creeLe&_order=desc
+
+### Créer une commande (table 1, salade de crudités) : 201
+POST {{api}}/commandes
+Content-Type: application/json
+
+{ "tableId": "650000003915396b00000001", "nbCouverts": 2,
+  "lignes": [{ "platId": "650000009379f7e000000001", "quantite": 2, "remarque": "" }] }
+
+### Transition interdite (commande 23, en attente vers payee) : 409
+PATCH {{api}}/commandes/650000007cefc05100000017/statut
+Content-Type: application/json
+
+{ "statut": "payee" }
+
+### Passer la commande 23 en préparation : 200
+PATCH {{api}}/commandes/650000007cefc05100000017/statut
+Content-Type: application/json
+
+{ "statut": "en_preparation" }
+
+### Ligne 68 prête : 200
+PATCH {{api}}/lignesCommande/6500000002d46f4600000044
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }
+
+### Champ interdit : 400
+PATCH {{api}}/lignesCommande/6500000002d46f4600000044
+Content-Type: application/json
+
+{ "prixUnitaire": 0 }

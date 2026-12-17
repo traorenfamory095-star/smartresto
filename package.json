@@ -8,12 +8,19 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "api": "node scripts/build-db.js && json-server --watch db.json --port 3001",
+    "api": "nodemon api/index.js",
     "api:garder": "json-server --watch db.json --port 3001",
+    "db:import": "node api/scripts/importer.js",
     "db:check": "node scripts/verifier-db.js",
     "test": "vitest run"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.6",
     "nuxt": "^4.6.2",
     "tailwindcss": "^4.3.3",
     "vue": "^3.5.44",
@@ -22,6 +29,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "json-server": "^0.17.4",
+    "nodemon": "^3.1.14",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5",
     "vue-tsc": "^3.3.13"
