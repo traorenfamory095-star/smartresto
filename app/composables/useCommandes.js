@@ -50,7 +50,7 @@ export function filtrerCommandes(liste, { statut = '', tableId = '', date = '', 
   const mot = sansAccent(recherche).trim()
   return liste
     .filter((c) => !statut || c.statut === statut)
-    .filter((c) => !tableId || c.tableId === Number(tableId))
+    .filter((c) => !tableId || memeId(c.tableId, tableId))
     .filter((c) => !date || String(c.creeLe).startsWith(date))
     .filter((c) => {
       if (!mot) return true
@@ -100,69 +100,38 @@ export function maintenantLocal(date = new Date()) {
   return `${date.getFullYear()}-${deux(date.getMonth() + 1)}-${deux(date.getDate())}T${deux(date.getHours())}:${deux(date.getMinutes())}:${deux(date.getSeconds())}`
 }
 
-// Crée une commande ET ses lignes, ou rien du tout.
+// Les identifiants viennent de MongoDB : ce sont des textes (ObjectId), jamais des nombres.
+// On compare donc toujours en chaîne, ce qui marche aussi avec d'anciens ids numériques.
+export const memeId = (a, b) => a != null && b != null && String(a) === String(b)
+
+// Crée une commande ET ses lignes en UNE seule requête : POST /commandes avec `lignes`.
 //
-// Le piège : l'API n'a pas de transaction. Il faut une requête pour la commande, puis une par ligne.
-// Si l'une des lignes échoue, on supprime les lignes déjà créées puis la commande, pour ne laisser
-// aucune commande incomplète (« orpheline ») que la cuisine verrait sans savoir quoi préparer.
+// Le serveur fait tout le travail délicat : il vérifie la table et les plats, COPIE le prix
+// de chaque plat (un prix envoyé par le client est refusé), met la commande « en_attente »,
+// date la commande, et défait tout lui-même si une écriture échoue. On n'envoie donc ni
+// prixUnitaire, ni statut, ni statutCuisine, ni creeLe.
 //
-// `api` = { lire, creer, supprimer } (celles de useApi) : on les injecte pour tester sans réseau.
+// `api` = { lire, creer } (celles de useApi) : on les injecte pour tester sans réseau.
 export async function creerCommandeAvecLignes(api, { tableId, serveurId, nbCouverts, note = '', lignes }) {
   if (!lignes?.length) throw new Error('Ajoutez au moins un plat.')
+  if (!tableId) throw new Error('Choisissez une table.')
 
-  // 1. On relit l'état réel de la table : un collègue a pu ouvrir une commande entre-temps.
-  const existantes = await api.lire('/commandes', { tableId })
+  // Vérification rapide côté client pour un message clair ; le serveur tranche de toute façon (409).
+  const existantes = await api.lire('/commandes', { tableId: String(tableId) })
   if (existantes.some(estOuverte)) throw new Error('Cette table a déjà une commande en cours.')
 
-  let commande = null
-  const lignesCreees = []
-  try {
-    // 2. La commande d'abord (on a besoin de son id pour les lignes).
-    commande = await api.creer('/commandes', {
-      tableId: Number(tableId),
-      serveurId,
-      statut: 'en_attente',
-      creeLe: maintenantLocal(),
-      nbCouverts: Number(nbCouverts),
-      note,
-    })
-
-    // 3. Les lignes en parallèle. allSettled attend TOUTES les réponses : même si l'une échoue,
-    //    on sait exactement lesquelles ont été créées, donc lesquelles défaire.
-    const resultats = await Promise.allSettled(
-      lignes.map((l) =>
-        api.creer('/lignesCommande', {
-          commandeId: commande.id,
-          platId: l.platId,
-          quantite: l.quantite,
-          prixUnitaire: l.prixUnitaire,
-          statutCuisine: 'en_attente',
-          remarque: l.remarque ?? '',
-        }),
-      ),
-    )
-    for (const r of resultats) if (r.status === 'fulfilled') lignesCreees.push(r.value)
-    const echec = resultats.find((r) => r.status === 'rejected')
-    if (echec) throw echec.reason
-
-    return { ...commande, lignes: lignesCreees }
-  } catch (cause) {
-    if (!commande) throw cause // rien n'a été créé : rien à défaire
-
-    // 4. Retour arrière : les lignes d'abord, la commande ensuite.
-    const aSupprimer = [...lignesCreees.map((l) => `/lignesCommande/${l.id}`), `/commandes/${commande.id}`]
-    const nettoyage = await Promise.allSettled(aSupprimer.map((chemin) => api.supprimer(chemin)))
-    const incomplet = nettoyage.some((r) => r.status === 'rejected')
-
-    const erreur = new Error(
-      incomplet
-        ? `La commande a échoué et le nettoyage est incomplet : vérifiez la commande n°${commande.id} dans la liste.`
-        : "La commande n'a pas pu être enregistrée. Rien n'a été créé, vous pouvez réessayer.",
-    )
-    erreur.cause = cause
-    erreur.nettoyageIncomplet = incomplet
-    throw erreur
-  }
+  return api.creer('/commandes', {
+    tableId: String(tableId),
+    // Sans serveurId, le serveur prend l'utilisateur connecté.
+    ...(serveurId != null && serveurId !== '' && { serveurId: String(serveurId) }),
+    nbCouverts: Number(nbCouverts),
+    note: note ?? '',
+    lignes: lignes.map((l) => ({
+      platId: String(l.platId),
+      quantite: Number(l.quantite),
+      remarque: l.remarque ?? '',
+    })),
+  })
 }
 
 // --- Modification des lignes (seulement tant que la commande est « en_attente ») ---
@@ -183,7 +152,7 @@ async function garantirModifiable(api, commandeId) {
 export async function modifierLigneCommande(api, commandeId, ligneId, { quantite, remarque } = {}) {
   await garantirModifiable(api, commandeId)
   const ligne = await api.lire(`/lignesCommande/${ligneId}`)
-  if (ligne.commandeId !== Number(commandeId)) throw new Error("Cette ligne n'appartient pas à cette commande.")
+  if (!memeId(ligne.commandeId, commandeId)) throw new Error("Cette ligne n'appartient pas à cette commande.")
 
   const champs = {}
   if (quantite !== undefined) {
@@ -202,7 +171,7 @@ export async function modifierLigneCommande(api, commandeId, ligneId, { quantite
 export async function retirerLigneCommande(api, commandeId, ligneId) {
   await garantirModifiable(api, commandeId)
   const lignes = await api.lire('/lignesCommande', { commandeId })
-  if (!lignes.some((l) => l.id === Number(ligneId))) throw new Error("Cette ligne n'existe plus.")
+  if (!lignes.some((l) => memeId(l.id, ligneId))) throw new Error("Cette ligne n'existe plus.")
   if (lignes.length <= 1) {
     throw new Error('Une commande doit garder au moins une ligne. Annulez-la pour tout supprimer.')
   }
@@ -210,30 +179,29 @@ export async function retirerLigneCommande(api, commandeId, ligneId) {
 }
 
 // Ajoute un plat : si la commande le contient déjà, on augmente sa quantité (pas de doublon).
-// Le prix unitaire est copié depuis le plat à cet instant.
+// Le prix unitaire est copié par le serveur depuis le plat : on ne l'envoie pas.
 export async function ajouterPlatACommande(api, commandeId, platId, quantite = 1) {
   await garantirModifiable(api, commandeId)
   const plat = await api.lire(`/plats/${platId}`)
   if (!plat.disponible) throw new Error(`« ${plat.nom} » n'est plus disponible.`)
 
   const lignes = await api.lire('/lignesCommande', { commandeId })
-  const existante = lignes.find((l) => l.platId === plat.id)
+  const existante = lignes.find((l) => memeId(l.platId, plat.id))
   if (existante) {
     const q = Math.min(existante.quantite + quantite, QUANTITE_MAX_LIGNE)
     return api.modifier(`/lignesCommande/${existante.id}`, { quantite: q })
   }
   return api.creer('/lignesCommande', {
-    commandeId: Number(commandeId),
-    platId: plat.id,
+    commandeId: String(commandeId),
+    platId: String(plat.id),
     quantite,
-    prixUnitaire: plat.prix,
-    statutCuisine: 'en_attente',
     remarque: '',
   })
 }
 
 // Change le statut d'une commande en respectant le cycle de vie (CONTRIBUTING.md, section 3).
-// On relit l'état réel avant d'écrire : pas de transition sur une donnée périmée.
+// On relit l'état réel avant d'écrire pour un message clair, mais c'est la route dédiée
+// PATCH /commandes/:id/statut qui tranche (rôle, transition, modification simultanée → 409).
 export async function changerStatutCommande(api, id, nouveauStatut) {
   const actuelle = await api.lire(`/commandes/${id}`)
   if (actuelle.statut === 'payee' && nouveauStatut === 'annulee') {
@@ -244,7 +212,7 @@ export async function changerStatutCommande(api, id, nouveauStatut) {
       `Impossible de passer cette commande de « ${infoStatut('commande', actuelle.statut).libelle} » à « ${infoStatut('commande', nouveauStatut).libelle} ».`,
     )
   }
-  return api.modifier(`/commandes/${id}`, { statut: nouveauStatut })
+  return api.modifier(`/commandes/${id}/statut`, { statut: nouveauStatut })
 }
 
 // Composable : chargements et actions du module. À appeler au niveau du setup.
