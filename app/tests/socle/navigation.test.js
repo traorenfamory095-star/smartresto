@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   choisirLayout, lienActif, titreDeRoute, initiales, libelleRole,
-} from '../../app/utils/navigation.js'
+} from '../../utils/navigation.js'
 
 describe('choisirLayout', () => {
   it('pages publiques', () => {
