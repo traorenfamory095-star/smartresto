@@ -37,7 +37,7 @@ Le fichier `.env` contient les réglages de ta machine. **Il ne se commite jamai
 | Variable | Rôle | Valeur par défaut |
 |---|---|---|
 | `MONGODB_URI` | Adresse de la base MongoDB | `mongodb://127.0.0.1:27017/smartresto` |
-| `PORT` | Port de l'API | `3001` |
+| `API_PORT` | Port de l'API (pas `PORT` : Nuxt lit aussi `.env` et le prendrait pour le site) | `3001` |
 | `FRONT_ORIGIN` | Adresse du site autorisée à appeler l'API (CORS) | `http://localhost:3000` |
 | `JWT_SECRET` | Clé de signature des jetons de connexion (module de Gaël) | vide pour l'instant |
 
@@ -93,7 +93,7 @@ Le site tourne sur http://localhost:3000.
 
 ```
 api/
-├── index.js          démarrage : connexion à MongoDB puis écoute sur PORT
+├── index.js          démarrage : connexion à MongoDB puis écoute sur API_PORT
 ├── app.js            Express, CORS, /sante, chargement des modules, gestion des erreurs
 ├── config.js         lecture du fichier .env
 ├── socle/            outils communs à tous les modules
@@ -162,6 +162,7 @@ Ne commite jamais `.env`, ni `node_modules`. Les règles complètes sont dans `C
 - **`/sante` répond `"base":"déconnectée"` ou l'API s'arrête au démarrage** : MongoDB ne tourne pas. Vérifie avec `Get-Service MongoDB`, puis lance `Start-Service MongoDB`. Vérifie aussi `MONGODB_URI` dans `.env`.
 - **`.env` absent** : `copy .env.example .env`.
 - **`Port already in use` (3000 ou 3001)** : un ancien terminal est encore ouvert. Ferme-le, ou cherche le programme avec `netstat -ano | findstr :3001`.
+- **Le site démarre sur 3001 au lieu de 3000** : ton `.env` contient encore `PORT=3001`. Renomme la ligne en `API_PORT=3001`, puis relance `npm run api` et `npm run dev`.
 - **« Route inconnue : GET /plats »** (ou `/tables`, `/categories`…) : ce module n'est pas encore migré vers l'API. Ce n'est pas une erreur de ta part.
 - **« Identifiant mal formé »** : un id envoyé n'est pas un ObjectId. Cherche un `Number()` ou un ancien id numérique dans le code.
 - **Page blanche ou « Impossible de joindre l'API »** : vérifie que l'API (terminal 1) tourne bien.
