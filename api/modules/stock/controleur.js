@@ -1,19 +1,18 @@
 import mongoose from 'mongoose';
 import { Ingredient, MouvementStock } from './modele.js';
+import { TYPES, calculerDelta } from './logique.js';
 
 export async function creerMouvement(req, res) {
   const { ingredientId, type, quantite, motif } = req.body ?? {};
 
   if (!mongoose.isObjectIdOrHexString(ingredientId))
     return res.status(400).json({ message: 'ingredientId invalide', details: { ingredientId } });
-  if (!['entree', 'sortie', 'ajustement'].includes(type))
+    if (!TYPES.includes(type))
     return res.status(400).json({ message: 'type invalide', details: { type } });
-  if (typeof quantite !== 'number' || !Number.isFinite(quantite) || quantite === 0)
-    return res.status(400).json({ message: 'quantite invalide', details: { quantite } });
-  if (type !== 'ajustement' && quantite < 0)
-    return res.status(400).json({ message: 'quantite doit être positive', details: { quantite } });
 
-  const delta = type === 'sortie' ? -quantite : quantite;
+  const delta = calculerDelta(type, quantite);
+  if (delta === null)
+    return res.status(400).json({ message: 'quantite invalide', details: { quantite } });
 
   const filtre = { _id: ingredientId };
   if (delta < 0) filtre.stock = { $gte: -delta };
