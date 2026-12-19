@@ -10,6 +10,11 @@ const REFERENCES = {
   platId: 'plats', fournisseurId: 'fournisseurs', ingredientId: 'ingredients', factureId: 'factures'
 }
 const HORODATAGE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/
+const JOUR = /^\d{4}-\d{2}-\d{2}$/
+// Jours seuls à convertir en vraie date, parce que leur modèle Mongoose déclare `Date`
+// (l'API crée ces champs en Date : sans conversion, texte et dates se mélangeraient).
+// Les autres jours seuls (date d'une réservation…) restent du texte.
+const JOURS_EN_DATE = { mouvementsStock: ['date'] }
 const dossier = new URL('../../db/', import.meta.url)
 
 try {
@@ -30,8 +35,12 @@ try {
     if (valeur && typeof valeur === 'object') {
       return Object.fromEntries(Object.entries(valeur).map(([c, v]) => [c, convertir(v, c, origine)]))
     }
-    // Les horodatages sont à l'heure de Goma (UTC+2). Les jours seuls restent du texte.
+    // Les horodatages sont à l'heure de Goma (UTC+2). Les jours seuls restent du texte,
+    // sauf ceux de JOURS_EN_DATE, convertis à minuit heure de Goma.
     if (typeof valeur === 'string' && HORODATAGE.test(valeur)) return new Date(`${valeur}+02:00`)
+    if (typeof valeur === 'string' && JOUR.test(valeur) && JOURS_EN_DATE[origine.slice(0, -5)]?.includes(cle)) {
+      return new Date(`${valeur}T00:00:00+02:00`)
+    }
     return valeur
   }
 
