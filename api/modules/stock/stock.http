@@ -20,3 +20,14 @@ POST {{url}}/mouvementsStock
 Content-Type: application/json
 
 { "ingredientId": "COLLE_UN_ID_ICI", "type": "entree", "quantite": 5, "motif": "Réception test" }
+
+### stock dans un PATCH (attendu : 400)
+PATCH {{url}}/ingredients/COLLE_UN_ID_ICI
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "stock": 999 }
+
+### Tri et limite (attendu : 200, 3 ingrédients triés)
+GET {{url}}/ingredients?_sort=stock&_order=asc&_limit=3
+Authorization: Bearer {{token}}

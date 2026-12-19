@@ -1,92 +1,103 @@
-import { Router } from 'express';
-import mongoose from 'mongoose';
-import { Ingredient, MouvementStock } from './modele.js';
-import { creerMouvement } from './controleur.js';
-import { exigerConnexion, exigerRole } from '../../socle/droits.js';
+import { Router } from 'express'
+import mongoose from 'mongoose'
+import { ErreurApi } from '../../socle/erreurs.js'
+import { verifierId } from '../../socle/ids.js'
+import { champsAutorises } from '../../socle/corps.js'
+import { lister } from '../../socle/filtres.js'
+import { exigerConnexion, exigerRole } from '../../socle/droits.js'
+import { Ingredient, MouvementStock } from './modele.js'
+import { creerMouvement } from './controleur.js'
 
-const router = Router();
+const routeur = Router()
+const ecriture = exigerRole('admin', 'gerant')
 
-const CHAMPS = ['nom', 'unite', 'seuilAlerte', 'prixUnitaire', 'fournisseurId'];
-const ECRITURE = exigerRole('admin', 'gerant');
-const estId = (v) => mongoose.isObjectIdOrHexString(v);
 
-function garderChamps(body, extra = []) {
-  const out = {};
-  const source = body ?? {};
-  for (const c of [...CHAMPS, ...extra]) if (source[c] !== undefined) out[c] = source[c];
-  return out;
+const CHAMPS = ['nom', 'unite', 'seuilAlerte', 'prixUnitaire', 'fournisseurId']
+
+
+const lire = (collection, id) => mongoose.connection.collection(collection).findOne({ _id: id })
+
+async function trouver(Modele, id, nom) {
+  const document = await Modele.findById(verifierId(id))
+  if (!document) throw new ErreurApi(404, `${nom} introuvable`)
+  return document
 }
 
-async function fournisseurExiste(id) {
-  if (!estId(id)) return false;
-  const doc = await mongoose.connection
-    .collection('fournisseurs')
-    .findOne({ _id: new mongoose.Types.ObjectId(id) });
-  return !!doc;
+async function verifierFournisseur(valeur) {
+  const id = verifierId(valeur, 'fournisseurId')
+  if (!await lire('fournisseurs', id)) {
+    throw new ErreurApi(400, 'Fournisseur inconnu', { fournisseurId: valeur })
+  }
+  return id
 }
 
-// ---------- /ingredients (routes fixes AVANT /:id) ----------
-router.get('/ingredients/alertes', exigerConnexion, async (req, res) => {
-  res.json(await Ingredient.find({ $expr: { $lte: ['$stock', '$seuilAlerte'] } }));
-});
 
-router.get('/ingredients', exigerConnexion, async (req, res) => {
-  res.json(await Ingredient.find().sort({ nom: 1 }));
-});
+routeur.get('/ingredients/alertes', exigerConnexion, async (req, res) => {
+  res.json(await Ingredient.find({ $expr: { $lte: ['$stock', '$seuilAlerte'] } }).sort({ nom: 1 }))
+})
 
-router.get('/ingredients/:id', exigerConnexion, async (req, res) => {
-  if (!estId(req.params.id))
-    return res.status(400).json({ message: 'Identifiant invalide', details: {} });
-  const ing = await Ingredient.findById(req.params.id);
-  if (!ing) return res.status(404).json({ message: 'Ingrédient introuvable', details: {} });
-  res.json(ing);
-});
+routeur.get('/ingredients', exigerConnexion, async (req, res) => {
+  res.json(await lister(Ingredient, req, res, {
+    filtres: ['fournisseurId'],
+    tris: ['nom', 'stock', 'seuilAlerte', 'prixUnitaire'],
+    recherche: ['nom']
+  }))
+})
 
-router.post('/ingredients', ECRITURE, async (req, res) => {
-  const data = garderChamps(req.body, ['stock']);
-  if (!(await fournisseurExiste(data.fournisseurId)))
-    return res.status(400).json({ message: 'fournisseurId inconnu', details: { fournisseurId: data.fournisseurId } });
-  res.status(201).json(await Ingredient.create(data));
-});
+routeur.get('/ingredients/:id', exigerConnexion, async (req, res) => {
+  res.json(await trouver(Ingredient, req.params.id, 'Ingrédient'))
+})
 
-// "stock" n'est PAS accepté ici : il ne bouge que par les mouvements
-router.patch('/ingredients/:id', ECRITURE, async (req, res) => {
-  if (!estId(req.params.id))
-    return res.status(400).json({ message: 'Identifiant invalide', details: {} });
-  const data = garderChamps(req.body);
-  if (data.fournisseurId !== undefined && !(await fournisseurExiste(data.fournisseurId)))
-    return res.status(400).json({ message: 'fournisseurId inconnu', details: {} });
-  const ing = await Ingredient.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
-  if (!ing) return res.status(404).json({ message: 'Ingrédient introuvable', details: {} });
-  res.json(ing);
-});
+routeur.post('/ingredients', ecriture, async (req, res) => {
+  const donnees = champsAutorises(req.body, [...CHAMPS, 'stock'])
+  donnees.fournisseurId = await verifierFournisseur(donnees.fournisseurId)
+  res.status(201).json(await Ingredient.create(donnees))
+})
 
-router.delete('/ingredients/:id', ECRITURE, async (req, res) => {
-  if (!estId(req.params.id))
-    return res.status(400).json({ message: 'Identifiant invalide', details: {} });
-  if (await MouvementStock.exists({ ingredientId: req.params.id }))
-    return res.status(409).json({ message: 'Cet ingrédient a des mouvements, suppression impossible', details: {} });
-  const ing = await Ingredient.findByIdAndDelete(req.params.id);
-  if (!ing) return res.status(404).json({ message: 'Ingrédient introuvable', details: {} });
-  res.status(204).end();
-});
 
-// ---------- /mouvementsStock ----------
-router.get('/mouvementsStock', exigerConnexion, async (req, res) => {
-  const filtre = {};
-  if (estId(req.query.ingredientId)) filtre.ingredientId = req.query.ingredientId;
-  if (['entree', 'sortie', 'ajustement'].includes(req.query.type)) filtre.type = req.query.type;
-  res.json(await MouvementStock.find(filtre).sort({ date: -1 }));
-});
+routeur.put('/ingredients/:id', ecriture, async (req, res) => {
+  const corps = champsAutorises(req.body, CHAMPS)
+  const manquants = CHAMPS.filter((champ) => corps[champ] === undefined)
+  if (manquants.length) {
+    throw new ErreurApi(400, 'Données invalides',
+      Object.fromEntries(manquants.map((champ) => [champ, 'obligatoire'])))
+  }
+  const ingredient = await trouver(Ingredient, req.params.id, 'Ingrédient')
+  corps.fournisseurId = await verifierFournisseur(corps.fournisseurId)
+  ingredient.set(corps)
+  res.json(await ingredient.save())
+})
 
-router.get('/mouvementsStock/:id', exigerConnexion, async (req, res) => {
-  if (!estId(req.params.id))
-    return res.status(400).json({ message: 'Identifiant invalide', details: {} });
-  const m = await MouvementStock.findById(req.params.id);
-  if (!m) return res.status(404).json({ message: 'Mouvement introuvable', details: {} });
-  res.json(m);
-});
 
-router.post('/mouvementsStock', ECRITURE, creerMouvement);
+routeur.patch('/ingredients/:id', ecriture, async (req, res) => {
+  const corps = champsAutorises(req.body, CHAMPS)
+  const ingredient = await trouver(Ingredient, req.params.id, 'Ingrédient')
+  if (corps.fournisseurId !== undefined) corps.fournisseurId = await verifierFournisseur(corps.fournisseurId)
+  ingredient.set(corps)
+  res.json(await ingredient.save())
+})
 
-export default router;
+routeur.delete('/ingredients/:id', ecriture, async (req, res) => {
+  const ingredient = await trouver(Ingredient, req.params.id, 'Ingrédient')
+  if (await MouvementStock.exists({ ingredientId: ingredient._id })) {
+    throw new ErreurApi(409, 'Cet ingrédient a des mouvements, suppression impossible')
+  }
+  await ingredient.deleteOne()
+  res.status(204).end()
+})
+
+routeur.get('/mouvementsStock', exigerConnexion, async (req, res) => {
+  res.json(await lister(MouvementStock, req, res, {
+    filtres: ['ingredientId', 'type'],
+    tris: ['date', 'quantite'],
+    recherche: ['motif']
+  }))
+})
+
+routeur.get('/mouvementsStock/:id', exigerConnexion, async (req, res) => {
+  res.json(await trouver(MouvementStock, req.params.id, 'Mouvement'))
+})
+
+routeur.post('/mouvementsStock', ecriture, creerMouvement)
+
+export default routeur
