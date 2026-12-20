@@ -1,0 +1,23 @@
+### Connexion administrateur : 200, jeton
+POST http://127.0.0.1:3001/auth/connexion
+Content-Type: application/json
+
+{ "email": "admin@smartresto.cd", "motDePasse": "1234" }
+
+### Mauvais mot de passe : 401
+POST http://127.0.0.1:3001/auth/connexion
+Content-Type: application/json
+
+{ "email": "admin@smartresto.cd", "motDePasse": "0000" }
+
+### Compte désactivé (Jengo) : 403
+POST http://127.0.0.1:3001/auth/connexion
+Content-Type: application/json
+
+{ "email": "jengo@smartresto.cd", "motDePasse": "1234" }
+
+### Tentative d'injection : 400
+POST http://127.0.0.1:3001/auth/connexion
+Content-Type: application/json
+
+{ "email": { "$ne": "" }, "motDePasse": "1234" }
