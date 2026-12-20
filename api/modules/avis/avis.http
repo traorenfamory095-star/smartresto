@@ -1,0 +1,82 @@
+# Client HTTP (WebStorm ou extension VS Code « REST Client »).
+# Relancez « npm run db:import » avant de rejouer ce fichier de haut en bas.
+@api = http://localhost:3001
+@avis1 = 650000001a9508ca00000001
+@plat1 = 650000009379f7e000000001
+@plat3 = 650000009379f7e000000003
+
+### 1. Liste complète des avis (triés du plus récent au plus ancien) : 200
+GET {{api}}/avis
+
+### 2. Liste filtrée par plat et statut, triée par note décroissante : 200
+GET {{api}}/avis?platId={{plat3}}&statut=visible&_sort=note&_order=desc
+
+### 3. Recherche plein texte (nomClient ou commentaire) : 200
+GET {{api}}/avis?q=tilapia
+
+### 4. Détail d'un avis existant : 200
+GET {{api}}/avis/{{avis1}}
+
+### 5. Créer un avis valide sans commandeId : 201
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 5,
+  "commentaire": "Salade très fraîche et vinaigrette équilibrée."
+}
+
+### 6. Erreur — identifiant mal formé : 400
+GET {{api}}/avis/abc
+
+### 7. Erreur — avis introuvable : 404
+GET {{api}}/avis/650000000000000000000999
+
+### 8. Erreur — filtre inconnu : 400
+GET {{api}}/avis?champInconnu=1
+
+### 9. Erreur — tentative d'opérateur MongoDB en query : 400
+GET {{api}}/avis?note[$gt]=1
+
+### 10. Erreur — champ interdit à la création (statut) : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 4,
+  "statut": "masque"
+}
+
+### 11. Erreur — note décimale : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 3.5
+}
+
+### 12. Erreur — note hors bornes (1 à 5) : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 6
+}
+
+### 13. Erreur — nomClient trop court (< 2 caractères) : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "nomClient": "A",
+  "note": 4
+}

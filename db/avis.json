@@ -1,0 +1,96 @@
+[
+  {
+    "id": 1,
+    "platId": 3,
+    "commandeId": 1,
+    "nomClient": "Amina Kavira",
+    "note": 5,
+    "commentaire": "Soupe de poisson très parfumée, servie bien chaude.",
+    "statut": "visible",
+    "creeLe": "2026-10-12T13:30:00"
+  },
+  {
+    "id": 2,
+    "platId": 19,
+    "commandeId": 1,
+    "nomClient": "Amina Kavira",
+    "note": 4,
+    "commentaire": "Mandazi moelleux, juste ce qu'il faut en sucre.",
+    "statut": "visible",
+    "creeLe": "2026-10-12T13:32:00"
+  },
+  {
+    "id": 3,
+    "platId": 8,
+    "commandeId": 3,
+    "nomClient": "Patrick Muhindo",
+    "note": 5,
+    "commentaire": "Riz pilaou bien épicé et viande tendre, excellent rapport qualité-prix.",
+    "statut": "visible",
+    "creeLe": "2026-10-13T13:20:00"
+  },
+  {
+    "id": 4,
+    "platId": 2,
+    "commandeId": 3,
+    "nomClient": "Patrick Muhindo",
+    "note": 4,
+    "commentaire": "Samoussas croustillants et sauce pili-pili bien relevée.",
+    "statut": "visible",
+    "creeLe": "2026-10-13T13:22:00"
+  },
+  {
+    "id": 5,
+    "platId": 3,
+    "nomClient": "Clarisse Bahati",
+    "note": 4,
+    "commentaire": "Très bon bouillon de tilapia, portion généreuse.",
+    "statut": "visible",
+    "creeLe": "2026-10-14T19:15:00"
+  },
+  {
+    "id": 6,
+    "platId": 8,
+    "nomClient": "Dieudonné Kambale",
+    "note": 3,
+    "commentaire": "Bon riz pilaou mais un peu tiède à l'arrivée.",
+    "statut": "visible",
+    "creeLe": "2026-10-15T12:50:00"
+  },
+  {
+    "id": 7,
+    "platId": 2,
+    "nomClient": "Nadine Furaha",
+    "note": 5,
+    "commentaire": "Les meilleurs samoussas du quartier, je recommande.",
+    "statut": "visible",
+    "creeLe": "2026-10-16T20:10:00"
+  },
+  {
+    "id": 8,
+    "platId": 4,
+    "nomClient": "Éric Paluku",
+    "note": 5,
+    "commentaire": "Poulet braisé bien mariné, accompagné de bananes plantain parfaites.",
+    "statut": "visible",
+    "creeLe": "2026-10-17T18:45:00"
+  },
+  {
+    "id": 9,
+    "platId": 4,
+    "nomClient": "Compte Test",
+    "note": 1,
+    "commentaire": "Commentaire hors sujet masqué par la modération.",
+    "statut": "masque",
+    "creeLe": "2026-10-18T11:00:00"
+  },
+  {
+    "id": 10,
+    "platId": 19,
+    "nomClient": "Visiteur Anonyme",
+    "note": 2,
+    "commentaire": "Message publicitaire masqué par le gérant.",
+    "statut": "masque",
+    "creeLe": "2026-10-18T14:20:00"
+  }
+]
