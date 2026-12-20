@@ -1,0 +1,147 @@
+# Extension VS Code « REST Client ». Relancez « npm run db:import » pour repartir de zéro.
+# Les réservations de départ sont en octobre : on crée d'abord une réservation le 24 décembre, puis on essaie de la doubler.
+@api = http://localhost:3001
+@table1 = 650000003915396b00000001
+@table3 = 650000003915396b00000003
+@table10 = 650000003915396b0000000a
+@reservation1 = 65000000c62a93b500000001
+@reservation4 = 65000000c62a93b500000004
+@reservation5 = 65000000c62a93b500000005
+
+############ Tables ############
+
+### Tables de la terrasse, les plus grandes d'abord
+GET {{api}}/tables?zone=terrasse&_sort=capacite&_order=desc
+
+### Une table : 200
+GET {{api}}/tables/{{table3}}
+
+### Id mal formé : 400
+GET {{api}}/tables/3
+
+### Table inconnue : 404
+GET {{api}}/tables/650000003915396b000000ff
+
+### Créer la table 11 : 201
+# @name nouvelleTable
+POST {{api}}/tables
+Content-Type: application/json
+
+{ "numero": 11, "capacite": 4, "zone": "salle" }
+
+### Numéro déjà pris : 409
+POST {{api}}/tables
+Content-Type: application/json
+
+{ "numero": 3, "capacite": 4, "zone": "salle" }
+
+### Zone inconnue : 400
+POST {{api}}/tables
+Content-Type: application/json
+
+{ "numero": 12, "capacite": 4, "zone": "jardin" }
+
+### Remplacer la table 11 : 200
+PUT {{api}}/tables/{{nouvelleTable.response.body.id}}
+Content-Type: application/json
+
+{ "numero": 11, "capacite": 6, "zone": "vip" }
+
+### Désactiver la table 11 : 200
+PATCH {{api}}/tables/{{nouvelleTable.response.body.id}}
+Content-Type: application/json
+
+{ "actif": false }
+
+### Supprimer la table 11 : 204
+DELETE {{api}}/tables/{{nouvelleTable.response.body.id}}
+
+### Supprimer une table qui a une commande en cours (table 9, commande 23) : 409
+DELETE {{api}}/tables/650000003915396b00000009
+
+############ Disponibilité ############
+
+### Tables libres le 24 à 20:00 pour 5 : tables 8 et 9 (6 places) puis 10 (8 places)
+GET {{api}}/tables/disponibles?date=2026-12-24&heure=20:00&personnes=5
+
+### Paramètres invalides : 400
+GET {{api}}/tables/disponibles?date=24/12&heure=20h&personnes=0
+
+############ Réservations ############
+
+### Réserver la table 3 le 24 décembre à 20:00 : 201
+POST {{api}}/reservations
+Content-Type: application/json
+
+{ "tableId": "{{table3}}", "nomClient": "Famille Mukendi", "telephone": "+243 990 000 201", "nbPersonnes": 4, "date": "2026-12-24", "heure": "20:00" }
+
+### Même table, 21:00 le même jour : 409 (créneau pris)
+POST {{api}}/reservations
+Content-Type: application/json
+
+{ "tableId": "{{table3}}", "nomClient": "M. Kasereka", "telephone": "+243 990 000 202", "nbPersonnes": 2, "date": "2026-12-24", "heure": "21:00" }
+
+### Même table, 22:00 : 201 (la première est finie)
+POST {{api}}/reservations
+Content-Type: application/json
+
+{ "tableId": "{{table3}}", "nomClient": "M. Kasereka", "telephone": "+243 990 000 202", "nbPersonnes": 2, "date": "2026-12-24", "heure": "22:00" }
+
+### Tables libres le 24 à 20:30 pour 4 : la table 3 n'y est pas
+GET {{api}}/tables/disponibles?date=2026-12-24&heure=20:30&personnes=4
+
+### Table trop petite (table 1, 2 places, pour 5) : 400
+POST {{api}}/reservations
+Content-Type: application/json
+
+{ "tableId": "{{table1}}", "nomClient": "Groupe Amani", "telephone": "+243 990 000 203", "nbPersonnes": 5, "date": "2026-12-24", "heure": "19:00" }
+
+### Date passée : 400
+POST {{api}}/reservations
+Content-Type: application/json
+
+{ "tableId": "{{table1}}", "nomClient": "Retard", "telephone": "+243 990 000 204", "nbPersonnes": 2, "date": "2026-10-01", "heure": "19:00" }
+
+### Statut envoyé par le client : 400
+POST {{api}}/reservations
+Content-Type: application/json
+
+{ "tableId": "{{table1}}", "nomClient": "Malin", "telephone": "+243 990 000 205", "nbPersonnes": 2, "date": "2026-12-24", "heure": "19:00", "statut": "terminee" }
+
+### Réservations confirmées du 22 octobre
+GET {{api}}/reservations?date=2026-10-22&statut=confirmee
+
+### Recherche par nom ou téléphone
+GET {{api}}/reservations?q=safari
+
+### Une réservation : 200
+GET {{api}}/reservations/{{reservation1}}
+
+### Annuler une réservation : 200
+PATCH {{api}}/reservations/{{reservation1}}
+Content-Type: application/json
+
+{ "statut": "annulee" }
+
+### La modifier une fois annulée : 409
+PATCH {{api}}/reservations/{{reservation1}}
+Content-Type: application/json
+
+{ "heure": "20:00" }
+
+### Remplacer une réservation (table 10, 26 décembre) : 200
+PUT {{api}}/reservations/{{reservation4}}
+Content-Type: application/json
+
+{ "tableId": "{{table10}}", "nomClient": "M. Patrick Lwanzo", "telephone": "+243 990 000 104", "nbPersonnes": 2, "date": "2026-12-26", "heure": "13:00" }
+
+### Supprimer une réservation : 204
+DELETE {{api}}/reservations/{{reservation5}}
+
+############ Droits (vraie authentification) ############
+# Tant que la version provisoire de socle/droits.js est en place, tout passe.
+# Avec la vraie : GET /reservations sans jeton répond 401, POST /tables avec le jeton d'un serveur répond 403
+# (jeton : section « Connexion » de api/modules/personnel/personnel.http).
+
+### Sans jeton : 401
+GET {{api}}/reservations
