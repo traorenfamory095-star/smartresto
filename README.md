@@ -39,6 +39,24 @@ Le site tourne sur http://localhost:3000.
 - `Port already in use` : un ancien terminal est encore ouvert. Ferme-le.
 - Page blanche : vérifie que l'API (terminal 1) tourne bien.
 
+## API fournisseurs et approvisionnements
+
+Le module de Sammy expose les routes suivantes :
+
+| Méthode | Chemin | Rôle | Description |
+|---|---|---|---|
+| GET | `/fournisseurs` | connecté | Liste les fournisseurs |
+| GET | `/fournisseurs/:id` | connecté | Affiche un fournisseur |
+| POST | `/fournisseurs` | admin, gérant | Crée un fournisseur |
+| PUT/PATCH | `/fournisseurs/:id` | admin, gérant | Modifie un fournisseur |
+| DELETE | `/fournisseurs/:id` | admin, gérant | Supprime un fournisseur sans approvisionnement |
+| GET | `/approvisionnements` | connecté | Liste les approvisionnements |
+| GET | `/approvisionnements/:id` | connecté | Affiche un approvisionnement |
+| POST | `/approvisionnements` | admin, gérant | Crée une commande avec ses lignes |
+| PUT/PATCH | `/approvisionnements/:id` | admin, gérant | Modifie une commande non reçue |
+| PATCH | `/approvisionnements/:id/recevoir` | admin, gérant | Reçoit la commande et appelle l'API stock |
+| DELETE | `/approvisionnements/:id` | admin, gérant | Supprime une commande non reçue |
+
 # Propriété des fichiers — SmartResto
 
 Ce document précise le propriétaire de chaque fichier et les limites de modification. Il complète `CONTRIBUTING.md`, qui reste la référence officielle. Les commentaires placés dans les fichiers source rappellent ces règles ; pour les fichiers JSON et `package.json`, où les commentaires invalideraient le format, cette table fait foi.

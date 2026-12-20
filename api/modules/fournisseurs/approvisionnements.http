@@ -1,0 +1,54 @@
+@url = http://127.0.0.1:3001
+
+### Fournisseurs
+GET {{url}}/fournisseurs
+
+### Creer un fournisseur
+POST {{url}}/fournisseurs
+Content-Type: application/json
+
+{
+  "nom": "Producteur test",
+  "categorie": "Légumes et fruits",
+  "contact": "Client test",
+  "telephone": "+243 000 000 000",
+  "email": "test@example.com",
+  "adresse": "Goma"
+}
+
+### Fournisseur introuvable
+GET {{url}}/fournisseurs/aaaaaaaaaaaaaaaaaaaaaaaa
+
+### Approvisionnements
+GET {{url}}/approvisionnements
+
+### Ingrédients filtrés par fournisseur (remplacer les ObjectId)
+GET {{url}}/ingredients?fournisseurId=COLLE_UN_FOURNISSEUR_ID
+
+### Creer un approvisionnement (remplacer les ObjectId)
+POST {{url}}/approvisionnements
+Content-Type: application/json
+
+{
+  "fournisseurId": "COLLE_UN_FOURNISSEUR_ID",
+  "dateCommande": "2026-12-20",
+  "lignes": [
+    {
+      "ingredientId": "COLLE_UN_INGREDIENT_ID",
+      "quantite": 5,
+      "prixUnitaire": 2.5
+    }
+  ]
+}
+
+### Recevoir un approvisionnement
+PATCH {{url}}/approvisionnements/COLLE_UN_APPROVISIONNEMENT_ID/recevoir
+Content-Type: application/json
+
+{}
+
+### Double reception (attendu 409)
+PATCH {{url}}/approvisionnements/COLLE_UN_APPROVISIONNEMENT_ID/recevoir
+Content-Type: application/json
+
+{}

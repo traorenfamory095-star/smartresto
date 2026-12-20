@@ -52,9 +52,7 @@ async function soumettre() {
   try {
     await creerAppro({
       fournisseurId: form.fournisseurId,
-      dateCommande: new Date().toISOString().slice(0, 10),
-      dateReception: null,
-      statut: 'commande',
+      dateCommande: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 10),
       lignes: form.lignes.map(l => ({ ...l, quantite: Number(l.quantite), prixUnitaire: Number(l.prixUnitaire) }))
     })
     succes('Approvisionnement créé')

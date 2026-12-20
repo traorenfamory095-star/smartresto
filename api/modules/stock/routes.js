@@ -31,7 +31,17 @@ router.get('/ingredients/alertes', exigerConnexion, async (req, res) => {
 });
 
 router.get('/ingredients', exigerConnexion, async (req, res) => {
-  res.json(await Ingredient.find().sort({ nom: 1 }));
+  const filtre = {};
+  if (req.query.fournisseurId !== undefined) {
+    if (!estId(req.query.fournisseurId)) {
+      return res.status(400).json({
+        message: 'fournisseurId invalide',
+        details: { fournisseurId: req.query.fournisseurId },
+      });
+    }
+    filtre.fournisseurId = new mongoose.Types.ObjectId(req.query.fournisseurId);
+  }
+  res.json(await Ingredient.find(filtre).sort({ nom: 1 }));
 });
 
 router.get('/ingredients/:id', exigerConnexion, async (req, res) => {
