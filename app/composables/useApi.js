@@ -13,10 +13,14 @@ export function useApi() {
   // useRuntimeConfig() doit être appelé pendant le setup : c'est pour cela que
   // useApi() doit lui aussi être appelé au niveau du setup.
   const baseURL = useRuntimeConfig().public.apiBase
+  const jeton = useCookie('smartresto-jeton') // ajout (Gaël)
 
   async function requete(methode, chemin, { corps, parametres } = {}) {
     try {
-      return await $fetch(chemin, { baseURL, method: methode, body: corps, query: parametres })
+      return await $fetch(chemin, {
+        baseURL, method: methode, body: corps, query: parametres,
+        headers: jeton.value ? { Authorization: `Bearer ${jeton.value}` } : undefined, // ajout (Gaël)
+      })
     } catch (e) {
       throw creerErreurApi(e)
     }

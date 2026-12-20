@@ -25,6 +25,17 @@ describe('ajouterAuPanier', () => {
   })
 })
 
+describe('identifiants en texte', () => {
+  const salade = { id: '650000009379f7e000000001', nom: 'Salade', prix: 3.5 }
+  it('ajoute, change et retire une ligne dont le plat a un ObjectId', () => {
+    let lignes = ajouterAuPanier(ajouterAuPanier([], salade), salade)
+    expect(lignes).toHaveLength(1)
+    lignes = changerQuantite(lignes, salade.id, 5)
+    expect(lignes[0].quantite).toBe(5)
+    expect(retirerDuPanier(lignes, salade.id)).toEqual([])
+  })
+})
+
 describe('changerQuantite', () => {
   const base = ajouterAuPanier(ajouterAuPanier([], tilapia), cafe)
   it('met à jour la quantité', () => {
@@ -71,20 +82,24 @@ describe('tablesOccupees', () => {
       { tableId: 4, statut: 'en_attente' },
       { tableId: 5, statut: 'servie' },
     ])
-    expect([...occ].sort()).toEqual([3, 4, 5])
+    expect([...occ].sort()).toEqual(['3', '4', '5'])
+  })
+  it('range les identifiants en texte (ObjectId de MongoDB)', () => {
+    const occ = tablesOccupees([{ tableId: '650000003915396b00000001', statut: 'en_attente' }])
+    expect(occ.has('650000003915396b00000001')).toBe(true)
   })
 })
 
 describe('problemesCommande', () => {
   const lignes = ajouterAuPanier([], tilapia)
   it('accepte une commande complète', () => {
-    expect(problemesCommande({ tableId: '7', lignes, nbCouverts: 2 }, new Set([3]))).toEqual([])
+    expect(problemesCommande({ tableId: '7', lignes, nbCouverts: 2 }, new Set(['3']))).toEqual([])
   })
   it('refuse sans table, sans plat ou sans couvert', () => {
     expect(problemesCommande({ tableId: '', lignes: [], nbCouverts: 0 })).toHaveLength(3)
   })
   it('refuse une table déjà occupée', () => {
-    expect(problemesCommande({ tableId: '3', lignes, nbCouverts: 2 }, new Set([3]))).toEqual([
+    expect(problemesCommande({ tableId: '3', lignes, nbCouverts: 2 }, new Set(['3']))).toEqual([
       'Cette table a déjà une commande en cours.',
     ])
   })

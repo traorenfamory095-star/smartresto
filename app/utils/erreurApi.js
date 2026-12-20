@@ -4,8 +4,14 @@
 export function creerErreurApi(e) {
   const statut = e?.statusCode ?? e?.status ?? e?.response?.status ?? null
 
+  // La nouvelle API (Express) explique ses refus : { message, details }. On affiche son message
+  // pour les erreurs 4xx (ex. 409 « Transition interdite : en_attente vers payee »).
+  const messageApi = typeof e?.data?.message === 'string' ? e.data.message.trim() : ''
+
   let message
-  if (statut === null) {
+  if (statut !== null && statut >= 400 && statut < 500 && messageApi) {
+    message = messageApi
+  } else if (statut === null) {
     message = "Impossible de joindre l'API. Vérifiez que « npm run api » est lancé."
   } else if (statut === 404) {
     message = 'Élément introuvable.'

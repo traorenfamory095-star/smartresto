@@ -5,6 +5,8 @@ useHead({ title: 'Nouvelle commande' })
 const { lire } = useApi()
 const notifier = useNotifier()
 const panier = usePanier()
+const { creerCommande } = useCommandes()
+const { utilisateur } = useAuth()
 
 // Quatre lectures en parallèle ; chacune reste affichable même si une autre échoue.
 const { data, pending, error, refresh } = await useAsyncData('nouvelle-commande', async () => {
@@ -28,10 +30,10 @@ const recherche = ref('')
 const platsAffiches = computed(() => {
   const mot = recherche.value.trim().toLowerCase()
   return plats.value
-    .filter((p) => !categorieId.value || p.categorieId === Number(categorieId.value))
+    .filter((p) => !categorieId.value || memeId(p.categorieId, categorieId.value))
     .filter((p) => !mot || p.nom.toLowerCase().includes(mot))
 })
-const quantiteDuPlat = (id) => panier.lignes.value.find((l) => l.platId === id)?.quantite ?? 0
+const quantiteDuPlat = (id) => panier.lignes.value.find((l) => memeId(l.platId, id))?.quantite ?? 0
 
 const problemes = computed(() =>
   problemesCommande(
@@ -40,9 +42,31 @@ const problemes = computed(() =>
   ),
 )
 
-// La validation (création de la commande et de ses lignes) est branchée à l'étape 2.
-function valider() {
-  notifier.erreur('La validation sera branchée à l’étape 2.')
+// Une seule requête POST /commandes (commande + lignes), sans prix : le serveur copie les prix.
+// Validation : une seule fois à la fois (le bouton est désactivé pendant l'envoi : pas de double clic).
+const envoi = ref(false)
+
+async function valider() {
+  if (envoi.value || problemes.value.length) return
+  envoi.value = true
+  try {
+    const commande = await creerCommande({
+      tableId: panier.tableId.value,
+      serveurId: utilisateur.value?.id ?? null,
+      nbCouverts: panier.nbCouverts.value,
+      note: panier.note.value,
+      lignes: panier.lignes.value,
+    })
+    notifier.succes(`Commande #${commande.id} enregistrée.`)
+    panier.vider()
+    await navigateTo(`/commandes/${commande.id}`)
+  } catch (e) {
+    // Le panier est CONSERVÉ : l'utilisateur peut corriger (autre table...) et réessayer.
+    notifier.erreur(e)
+    await refresh() // met à jour les tables occupées
+  } finally {
+    envoi.value = false
+  }
 }
 </script>
 
@@ -62,8 +86,8 @@ function valider() {
           <div class="grid gap-4 sm:grid-cols-2">
             <UiChamp v-model="panier.tableId.value" label="Table" as="select" requis>
               <option value="">Choisir une table</option>
-              <option v-for="t in tablesActives" :key="t.id" :value="t.id" :disabled="occupees.has(t.id)">
-                Table {{ t.numero }} · {{ t.capacite }} pl. · {{ t.zone }}{{ occupees.has(t.id) ? ' (occupée)' : '' }}
+              <option v-for="t in tablesActives" :key="t.id" :value="t.id" :disabled="occupees.has(String(t.id))">
+                Table {{ t.numero }} · {{ t.capacite }} pl. · {{ t.zone }}{{ occupees.has(String(t.id)) ? ' (occupée)' : '' }}
               </option>
             </UiChamp>
             <UiChamp v-model="panier.nbCouverts.value" label="Couverts" type="number" min="1" max="20" requis />
@@ -111,8 +135,8 @@ function valider() {
           </ul>
 
           <div class="mt-4 grid gap-3">
-            <UiBouton taille="lg" :disabled="problemes.length > 0" @click="valider">Valider la commande</UiBouton>
-            <UiBouton v-if="panier.lignes.value.length" variante="discret" @click="panier.vider()">Vider le panier</UiBouton>
+            <UiBouton taille="lg" :disabled="problemes.length > 0" :chargement="envoi" @click="valider">Valider la commande</UiBouton>
+            <UiBouton v-if="panier.lignes.value.length" variante="discret" :disabled="envoi" @click="panier.vider()">Vider le panier</UiBouton>
           </div>
         </UiCarte>
       </div>

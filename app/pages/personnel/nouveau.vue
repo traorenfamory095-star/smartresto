@@ -1,221 +1,107 @@
 <script setup>
-useHead({ title: 'Ajouter un employé — SmartResto' })
+const api = useApi()
+const router = useRouter()
+const { succes, erreur } = useNotifier()
 
-const { creerEmploye } = usePersonnel()
-const notifier = useNotifier()
+const ROLES = [
+  { valeur: 'admin', libelle: 'Admin' },
+  { valeur: 'gerant', libelle: 'Gérant' },
+  { valeur: 'serveur', libelle: 'Serveur' },
+  { valeur: 'cuisinier', libelle: 'Cuisinier' },
+  { valeur: 'caissier', libelle: 'Caissier' }
+]
 
-const formulaire = reactive({
-  nom: '',
-  email: '',
-  motDePasse: '',
-  role: 'serveur',
-  actif: true,
-})
+const form = reactive({ nom: '', email: '', role: 'serveur', motDePasse: '', actif: true })
+const envoi = ref(false)
+const erreurFormulaire = ref('')
 
-const erreurs = ref({})
-const erreurGenerale = ref('')
-const enregistrement = ref(false)
+const champ =
+  'h-12 w-full min-w-0 rounded-xl border border-white/[0.13] bg-[#0e0e0e] px-3.5 text-sm text-white outline-none transition [color-scheme:dark] placeholder:text-neutral-600 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20'
 
-function valider() {
-  const messages = {}
+watch(form, () => { erreurFormulaire.value = '' }, { deep: true })
 
-  if (!formulaire.nom.trim()) {
-    messages.nom = 'Le nom est obligatoire.'
-  }
+async function soumettre() {
+  if (envoi.value) return
+  const nom = form.nom.trim()
+  const email = form.email.trim().toLowerCase()
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formulaire.email.trim())) {
-    messages.email = 'Saisis une adresse e-mail valide.'
-  }
+  if (!nom) { erreurFormulaire.value = 'Le nom complet est obligatoire.'; return }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { erreurFormulaire.value = 'Saisissez une adresse e-mail valide.'; return }
+  if (form.motDePasse.length < 4) { erreurFormulaire.value = 'Le mot de passe doit contenir au moins 4 caractères.'; return }
 
-  if (!formulaire.motDePasse.trim()) {
-    messages.motDePasse = 'Le mot de passe est obligatoire.'
-  }
-
-  if (!ROLES.includes(formulaire.role)) {
-    messages.role = 'Choisis un rôle valide.'
-  }
-
-  erreurs.value = messages
-
-  return Object.keys(messages).length === 0
-}
-
-async function enregistrer() {
-  if (enregistrement.value) return
-
-  erreurGenerale.value = ''
-
-  if (!valider()) return
-
-  enregistrement.value = true
-
+  envoi.value = true
   try {
-    await creerEmploye(formulaire)
-  } catch (erreur) {
-    erreurGenerale.value =
-      erreur.message || 'Impossible de créer cet employé.'
-
-    notifier.erreur(erreurGenerale.value)
-    return
+    // Un e-mail = un compte
+    const existants = await api.lire('/employes')
+    if ((Array.isArray(existants) ? existants : []).some(e => e.email.toLowerCase() === email)) {
+      erreurFormulaire.value = 'Un employé utilise déjà cette adresse e-mail.'
+      return
+    }
+    await api.creer('/employes', {
+      nom,
+      email,
+      motDePasse: form.motDePasse,
+      role: form.role,
+      actif: form.actif,
+      creeLe: new Date().toISOString().slice(0, 10)
+    })
+    succes('Employé créé')
+    router.push('/personnel')
+  } catch (e) {
+    erreur(e.message)
   } finally {
-    enregistrement.value = false
+    envoi.value = false
   }
-
-  formulaire.motDePasse = ''
-  clearNuxtData('personnel-liste')
-  notifier.succes('Employé créé avec succès.')
-
-  await navigateTo('/personnel')
 }
 </script>
 
 <template>
-  <section aria-labelledby="titre-creation" class="max-w-xl">
-    <NuxtLink to="/personnel" class="text-accent underline">
-      Retour au personnel
-    </NuxtLink>
+  <main class="mx-auto max-w-3xl space-y-5">
+    <header class="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <NuxtLink to="/personnel" class="rounded-md text-xs text-neutral-400 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400">
+        <span aria-hidden="true">←</span> Retour au personnel
+      </NuxtLink>
+      <div class="min-w-0 flex-1 sm:border-l sm:border-white/[0.13] sm:pl-5">
+        <h1 class="text-xl font-bold text-white">Nouvel employé</h1>
+        <p class="mt-1 text-xs text-neutral-500">Créez un compte pour un membre de l'équipe</p>
+      </div>
+    </header>
 
-    <h1 id="titre-creation" class="mt-4 text-3xl font-bold">
-      Ajouter un employé
-    </h1>
+    <form class="rounded-3xl border border-white/[0.13] bg-[#141414]/80 p-5 shadow-[0_24px_70px_rgba(0,0,0,0.28)] backdrop-blur sm:p-8" novalidate @submit.prevent="soumettre">
+      <p v-if="erreurFormulaire" class="mb-5 rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-300" role="alert">{{ erreurFormulaire }}</p>
 
-    <form
-      class="mt-6 space-y-5"
-      novalidate
-      :aria-busy="enregistrement"
-      @submit.prevent="enregistrer"
-    >
-      <fieldset :disabled="enregistrement" class="space-y-5">
-        <legend class="sr-only">Informations du nouvel employé</legend>
-
-        <div>
-          <label for="nom" class="mb-2 block font-medium">
-            Nom complet
-          </label>
-
-          <input
-            id="nom"
-            v-model="formulaire.nom"
-            type="text"
-            autocomplete="name"
-            required
-            :aria-invalid="Boolean(erreurs.nom)"
-            :aria-describedby="erreurs.nom ? 'erreur-nom' : undefined"
-            class="w-full rounded-lg border border-bordure bg-fond px-3 py-3 text-texte focus-visible:outline-2 focus-visible:outline-accent"
-          />
-
-          <p
-            v-if="erreurs.nom"
-            id="erreur-nom"
-            class="mt-1 text-sm text-red-600"
-          >
-            {{ erreurs.nom }}
-          </p>
-        </div>
-
-        <div>
-          <label for="email" class="mb-2 block font-medium">
-            Adresse e-mail
-          </label>
-
-          <input
-            id="email"
-            v-model="formulaire.email"
-            type="email"
-            autocomplete="off"
-            required
-            :aria-invalid="Boolean(erreurs.email)"
-            :aria-describedby="erreurs.email ? 'erreur-email' : undefined"
-            class="w-full rounded-lg border border-bordure bg-fond px-3 py-3 text-texte focus-visible:outline-2 focus-visible:outline-accent"
-          />
-
-          <p
-            v-if="erreurs.email"
-            id="erreur-email"
-            class="mt-1 text-sm text-red-600"
-          >
-            {{ erreurs.email }}
-          </p>
-        </div>
-
-        <div>
-          <label for="mot-de-passe" class="mb-2 block font-medium">
-            Mot de passe
-          </label>
-
-          <input
-            id="mot-de-passe"
-            v-model="formulaire.motDePasse"
-            type="password"
-            autocomplete="new-password"
-            required
-            :aria-invalid="Boolean(erreurs.motDePasse)"
-            :aria-describedby="
-              erreurs.motDePasse ? 'erreur-mot-de-passe' : undefined
-            "
-            class="w-full rounded-lg border border-bordure bg-fond px-3 py-3 text-texte focus-visible:outline-2 focus-visible:outline-accent"
-          />
-
-          <p
-            v-if="erreurs.motDePasse"
-            id="erreur-mot-de-passe"
-            class="mt-1 text-sm text-red-600"
-          >
-            {{ erreurs.motDePasse }}
-          </p>
-        </div>
-
-        <div>
-          <label for="role" class="mb-2 block font-medium">
-            Rôle
-          </label>
-
-          <select
-            id="role"
-            v-model="formulaire.role"
-            required
-            :aria-invalid="Boolean(erreurs.role)"
-            :aria-describedby="erreurs.role ? 'erreur-role' : undefined"
-            class="w-full rounded-lg border border-bordure bg-fond px-3 py-3 text-texte focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <option v-for="role in ROLES" :key="role" :value="role">
-              {{ libelleRole(role) }}
-            </option>
-          </select>
-
-          <p
-            v-if="erreurs.role"
-            id="erreur-role"
-            class="mt-1 text-sm text-red-600"
-          >
-            {{ erreurs.role }}
-          </p>
-        </div>
-
-        <label class="flex items-center gap-3">
-          <input
-            v-model="formulaire.actif"
-            type="checkbox"
-            class="h-4 w-4"
-          />
-          Compte actif
+      <div class="grid gap-[18px] sm:grid-cols-2">
+        <label class="flex flex-col gap-2 text-xs font-medium text-neutral-300">
+          <span>Nom complet <span class="text-orange-500">*</span></span>
+          <input v-model="form.nom" required autocomplete="name" placeholder="Nom et prénom" :class="champ" />
         </label>
+        <label class="flex flex-col gap-2 text-xs font-medium text-neutral-300">
+          <span>Adresse e-mail <span class="text-orange-500">*</span></span>
+          <input v-model="form.email" required type="email" autocomplete="off" placeholder="nom@smartresto.cd" :class="champ" />
+        </label>
+        <label class="flex flex-col gap-2 text-xs font-medium text-neutral-300">
+          <span>Rôle <span class="text-orange-500">*</span></span>
+          <select v-model="form.role" required :class="champ">
+            <option v-for="r in ROLES" :key="r.valeur" :value="r.valeur">{{ r.libelle }}</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-2 text-xs font-medium text-neutral-300">
+          <span>Mot de passe <span class="text-orange-500">*</span></span>
+          <input v-model="form.motDePasse" required type="password" autocomplete="new-password" placeholder="••••••••" :class="champ" />
+        </label>
+        <label class="flex items-center gap-2.5 text-xs text-neutral-400 sm:col-span-2">
+          <input v-model="form.actif" type="checkbox" class="h-4 w-4 accent-orange-500" />
+          <span>Compte actif</span>
+        </label>
+      </div>
+      <p class="mt-5 text-[11px] text-neutral-500">Le mot de passe reste toujours masqué et n'est jamais affiché.</p>
 
-        <p
-          v-if="erreurGenerale"
-          role="alert"
-          class="rounded-lg border border-red-500 p-3 text-red-600"
-        >
-          {{ erreurGenerale }}
-        </p>
-
-        <button
-          type="submit"
-          class="rounded-lg border border-bordure px-5 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
-        >
-          {{ enregistrement ? 'Enregistrement…' : 'Créer l’employé' }}
+      <div class="mt-8 flex flex-col-reverse gap-3 border-t border-white/[0.13] pt-5 sm:flex-row sm:justify-end">
+        <NuxtLink to="/personnel" class="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-white/5 px-5 text-sm font-semibold text-neutral-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400">Annuler</NuxtLink>
+        <button type="submit" :disabled="envoi" class="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-gradient-to-br from-[#ff8a00] to-[#f15a00] px-5 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(249,115,22,0.2)] transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0d] disabled:cursor-wait disabled:opacity-60">
+          {{ envoi ? 'Enregistrement…' : 'Enregistrer' }}
         </button>
-      </fieldset>
+      </div>
     </form>
-  </section>
+  </main>
 </template>

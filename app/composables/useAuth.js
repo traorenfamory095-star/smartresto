@@ -1,114 +1,64 @@
+// Authentification du personnel. Propriétaire : Gaël (module Personnel et rôles).
+// Remplace la version provisoire du socle SANS CHANGER SON INTERFACE :
+//
+//   utilisateur              ref   { id, nom, email, role } ou null si personne n'est connecté
+//   estConnecte              computed booléen (utilisateur ET jeton présents)
+//   peut(chemin)             booléen : ce rôle a-t-il le droit d'ouvrir cette page ?
+//                            Accepte '/plats', 'plats' ou une sous-page ('/plats/3').
+//   seConnecter(email, mdp)  async -> { ok: true } ou { ok: false, erreur: 'message lisible' }
+//   seDeconnecter()          vide la session et renvoie vers /connexion
+//
+// La connexion se fait sur le serveur (POST /auth/connexion) : le mot de passe est
+// vérifié avec bcrypt côté API, le serveur renvoie un jeton JWT signé.
+// Le jeton est gardé dans un cookie et envoyé par useApi à chaque requête.
+// Le mot de passe n'est jamais gardé : ni dans l'état, ni dans les cookies.
+// Les règles de droits d'affichage sont dans utils/permissions.js (fonctions pures, testées).
+import { rolePeut, estRouteLibre } from '~/utils/permissions.js'
+
+const HUIT_HEURES = 60 * 60 * 8
+
 export function useAuth() {
-  const { lire } = useApi()
+  const { creer } = useApi()
 
-  const cookie = useCookie('smartresto-user', {
-    maxAge: 60 * 60 * 8,
-    sameSite: 'lax',
-    path: '/',
-  })
+  // Deux cookies : la session (infos affichables) et le jeton (preuve d'identité pour l'API).
+  const options = { maxAge: HUIT_HEURES, sameSite: 'lax', path: '/' }
+  const cookie = useCookie('smartresto-session', options)
+  const jeton = useCookie('smartresto-jeton', options)
+  const utilisateur = useState('smartresto-utilisateur', () => cookie.value ?? null)
 
-  const utilisateur = useState(
-    'smartresto-utilisateur',
-    () => cookie.value ?? null,
-  )
-
-  const estConnecte = computed(() => utilisateur.value !== null)
-
-  const acces = {
-    serveur: ['/commandes', '/carte', '/tables', '/reservations'],
-    cuisinier: ['/cuisine', '/carte'],
-    caissier: ['/factures', '/commandes'],
-  }
+  const estConnecte = computed(() => utilisateur.value !== null && Boolean(jeton.value))
 
   function peut(chemin) {
-    if (typeof chemin !== 'string' || !chemin.startsWith('/')) {
-      return false
-    }
-
-    const cible =
-      chemin.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-
-    if (estRoutePublique(cible)) return true
-    if (!utilisateur.value) return false
-
-    const role = utilisateur.value.role
-
-    if (role === 'admin' || role === 'gerant') return true
-
-    if (cible === '/tableau-de-bord') {
-      return Object.hasOwn(acces, role)
-    }
-
-    return (acces[role] ?? []).some(
-      (route) => cible === route || cible.startsWith(`${route}/`),
-    )
+    if (!utilisateur.value) return estRouteLibre(chemin)
+    return rolePeut(utilisateur.value.role, chemin)
   }
 
   async function seConnecter(email, motDePasse) {
-    const emailNormalise = String(email ?? '').trim().toLowerCase()
-
-    if (!emailNormalise || !motDePasse) {
-      return {
-        ok: false,
-        erreur: 'Renseigne ton e-mail et ton mot de passe.',
-      }
+    const adresse = String(email ?? '').trim().toLowerCase()
+    if (!adresse || !motDePasse) {
+      return { ok: false, erreur: 'Saisissez votre e-mail et votre mot de passe.' }
     }
 
     try {
-      const employes = await lire('/employes', {
-        email: emailNormalise,
-      })
-
-      const employe = employes.find(
-        (personne) => personne.motDePasse === motDePasse,
-      )
-
-      if (!employe) {
-        return {
-          ok: false,
-          erreur: 'E-mail ou mot de passe incorrect.',
-        }
-      }
-
-      if (employe.actif !== true) {
-        return {
-          ok: false,
-          erreur: 'Ce compte est désactivé. Contacte le responsable.',
-        }
-      }
-
-      // Le mot de passe ne fait jamais partie de la session.
-      const session = {
-        id: employe.id,
-        nom: employe.nom,
-        email: employe.email,
-        role: employe.role,
-      }
-
-      utilisateur.value = session
-      cookie.value = session
-
+      const reponse = await creer('/auth/connexion', { email: adresse, motDePasse })
+      jeton.value = reponse.jeton
+      utilisateur.value = reponse.utilisateur
+      cookie.value = reponse.utilisateur
       return { ok: true }
-    } catch {
-      return {
-        ok: false,
-        erreur: 'Connexion au serveur impossible. Réessaie plus tard.',
+    } catch (e) {
+      if (e.statut === null) {
+        return { ok: false, erreur: "Le serveur ne répond pas. Vérifiez que l'API est lancée (npm run api)." }
       }
+      return { ok: false, erreur: e.message }
     }
   }
 
   function seDeconnecter() {
     utilisateur.value = null
     cookie.value = null
-
-    return navigateTo('/connexion')
+    jeton.value = null
+    return navigateTo('/connexion?espace=administration')
   }
 
-  return {
-    utilisateur,
-    estConnecte,
-    peut,
-    seConnecter,
-    seDeconnecter,
-  }
+  return { utilisateur, estConnecte, peut, seConnecter, seDeconnecter }
 }
