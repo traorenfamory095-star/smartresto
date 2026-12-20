@@ -21,9 +21,16 @@ export function useTables(){
         return await lire('/commandes')
     }
 
-    // RESERVATIONS : lecture et CRUD
-    async function recupererReservations() {
-        return await lire('/reservations')
+    // Tables actives assez grandes et libres sur ce créneau, les plus petites d'abord.
+    // Route publique : la page /reserver l'utilise sans connexion.
+    async function recupererTablesDisponibles({ date, heure, personnes }) {
+        return await lire('/tables/disponibles', { date, heure, personnes })
+    }
+
+    // RESERVATIONS : lecture (employés connectés) et CRUD
+    // parametres : filtres de l'API, par exemple { date: '2026-12-24', statut: 'confirmee' }
+    async function recupererReservations(parametres) {
+        return await lire('/reservations', parametres)
     }
     async function creerReservation(donnees) {
         return await creer('/reservations', donnees)
@@ -38,6 +45,7 @@ export function useTables(){
     }
     return{
         recupererTables,
+        recupererTablesDisponibles,
         creerTable,
         modifierTable,
         supprimerTable,
