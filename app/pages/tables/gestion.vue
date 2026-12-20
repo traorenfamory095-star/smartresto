@@ -72,8 +72,6 @@ async function enregistrerTable() {
         actif: nouvelleTable.actif,
        }
        if(tableEnModification.value){
-        console.log('Table à modifier :', tableEnModification.value)
-        console.log('ID envoyé :', tableEnModification.value?.id)
         await modifierTable(tableEnModification.value.id, donnees)
        } else{
         await creerTable(donnees)
@@ -91,8 +89,9 @@ async function enregistrerTable() {
        formulaireOuvert.value = false
 
     }catch(erreur){
-        messageErreur.value = erreur?.data?.message || erreur?.message || 
-        "Impossible d'enregistrer la table."
+        // 409 (numéro déjà pris), 400 (capacité hors limites…) : message du serveur et détail par champ.
+        const details = Object.values(erreur?.cause?.data?.details ?? {}).join(' · ')
+        messageErreur.value = details ? `${erreur.message} : ${details}` : erreur.message
     }finally{
         enregistrement.value = false
     }
@@ -189,14 +188,18 @@ useHead({
                         <label for="zone" class="mb-2 block text-sm font-medium text-ink">
                             Zone
                         </label>
-                        <input
-                            type="text"
+                        <!-- Les seules zones acceptées par l'API : terrasse, salle, vip -->
+                        <select
                             id="zone"
                             v-model="nouvelleTable.zone"
-                            placeholder="Ex. Terrasse, Intérieur..."
                             required
-                            class="w-full rounded-xl border border-line bg-soft px-4 py-3 text-ink outline-none transition placeholder:text-mut focus:border-pri focus:ring-2 focus:ring-pri/20"
+                            class="w-full rounded-xl border border-line bg-soft px-4 py-3 text-ink outline-none transition focus:border-pri focus:ring-2 focus:ring-pri/20"
                         >
+                            <option value="" disabled>Choisir une zone</option>
+                            <option value="terrasse">Terrasse</option>
+                            <option value="salle">Salle</option>
+                            <option value="vip">VIP</option>
+                        </select>
                     </div>
     
                     <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-soft p-4 transition hover:border-pri/50">

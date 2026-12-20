@@ -1,16 +1,13 @@
 <script setup>
 
 
-const { recupererTables, recupererReservations, creerReservation } = useTables()
+const { recupererTables, recupererTablesDisponibles, creerReservation } = useTables()
 
 definePageMeta({ layout: false })
 useHead({ title: 'Réserver une table' })
 
 // Recupération des tables pour le formulaire de réservation
 const { data: tables, pending: chargementTables } = await useAsyncData('reservation-client-tables', recupererTables, { default: () => []})
-
-// Recupération des réservations
-const { data: reservations, refresh: actualiserReservations } = await useAsyncData('reservation-client-reservations', recupererReservations, { default: () => []})
 
 const formulaire = reactive({
   nomClient: '',
@@ -28,47 +25,36 @@ const zonesDisponibles = computed(() => {
   ]
 })
 
-// Conversion d'heure HH:MM en minutes pour comparaison depuis minuit
-const convertirHeureEnMinutes = (heure) => {
-  const [heures, minutes] = heure.split(':').map(Number)
-  return heures * 60 + minutes
-}
+// Les tables libres sont calculées par le serveur (GET /tables/disponibles, route publique) :
+// la page n'a plus besoin de lire toutes les réservations, qui sont réservées aux employés.
+const tablesLibres = ref([])
+const chargementDisponibilites = ref(false)
+const erreurDisponibilites = ref('')
 
-// Vérification de la disponibilité des tables pour la date et l'heure choisies
-const verifierDisponibilite = (tableId, date, heure) => {
-  const debutDemande = convertirHeureEnMinutes(heure)
-  const finDemande = debutDemande + 120
-
-  return !reservations.value.some(reservation => {
-    if(['annulee', 'terminee'].includes(reservation.statut)){
-      return false
-    }
-
-    if(
-      Number(reservation.tableId) !== Number(tableId) || reservation.date !== date
-    ){
-      return false
-    }
-
-    const debutExistant = convertirHeureEnMinutes(reservation.heure)
-    const finExistant = debutExistant + 120
-
-    return (debutDemande < finExistant && finDemande > debutExistant)
-  })
-}
-
-const tablesDisponibles = computed(() => {
-  const { date, heure, zone, nbPersonnes } = formulaire
-
-  if(!date || !heure || !zone || !nbPersonnes || nbPersonnes < 1){
-    return []
+async function actualiserDisponibilites() {
+  const { date, heure, nbPersonnes } = formulaire
+  erreurDisponibilites.value = ''
+  if (!date || !heure || !Number.isInteger(Number(nbPersonnes)) || Number(nbPersonnes) < 1) {
+    tablesLibres.value = []
+    return
   }
-  return tables.value.filter(table => {
-    return table.actif &&
-      table.zone === zone &&
-      Number(table.capacite) >= Number(nbPersonnes) &&
-      verifierDisponibilite(table.id, date, heure)
-  }).sort((a, b) => Number(a.capacite) - Number(b.capacite)) // Trier par capacité croissante
+  chargementDisponibilites.value = true
+  try {
+    tablesLibres.value = await recupererTablesDisponibles({ date, heure, personnes: Number(nbPersonnes) })
+  } catch (e) {
+    tablesLibres.value = []
+    erreurDisponibilites.value = e.message
+  } finally {
+    chargementDisponibilites.value = false
+  }
+}
+
+watch(() => [formulaire.date, formulaire.heure, formulaire.nbPersonnes], actualiserDisponibilites)
+
+// Le serveur trie de la plus petite à la plus grande table : la première de la zone choisie est la mieux adaptée.
+const tablesDisponibles = computed(() => {
+  if (!formulaire.zone) return []
+  return tablesLibres.value.filter(table => table.zone === formulaire.zone)
 })
 
 const enregistrement = ref(false)
@@ -105,8 +91,8 @@ async function enregisterReservation() {
   enregistrement.value = true
 
   try {
-    // 3. Actualiser les réservations avant de choisir une table
-    await actualiserReservations()
+    // 3. Redemander les tables libres juste avant de choisir (un autre client a pu réserver entre-temps)
+    await actualiserDisponibilites()
 
     // 4. Choisir la table la mieux adaptée
     const tableChoisie = tablesDisponibles.value[0]
@@ -124,21 +110,17 @@ async function enregisterReservation() {
       nbPersonnes: Number(formulaire.nbPersonnes),
       date: formulaire.date,
       heure: formulaire.heure,
-      tableId: Number(tableChoisie.id),
-      statut: 'confirmee',
-      note: formulaire.note.trim()
+      tableId: tableChoisie.id,
+      note: formulaire.note.trim()   // pas de statut : le serveur le fixe à « confirmee »
     }
 
     // 6. Enregistrer dans l'API
     await creerReservation(donneesReservation)
 
-    // 7. Actualiser les données
-    await actualiserReservations()
-
-    // 8. Afficher le succès
+    // 7. Afficher le succès
     succes.value = 'Votre réservation a été effectuée avec succès !'
 
-    // 9. Réinitialiser le formulaire
+    // 8. Réinitialiser le formulaire
     Object.assign(formulaire, {
       nomClient: '',
       telephone: '',
@@ -150,8 +132,10 @@ async function enregisterReservation() {
     })
 
   } catch (e) {
-    console.error(e)
-    erreur.value = "Impossible d'enregistrer votre réservation."
+    // 409 (créneau pris entre-temps), 400 (téléphone invalide…) : on affiche l'explication du serveur.
+    const details = Object.values(e.cause?.data?.details ?? {}).join(' · ')
+    erreur.value = details ? `${e.message} : ${details}` : e.message
+    await actualiserDisponibilites()
   } finally {
     enregistrement.value = false
   }
@@ -420,7 +404,7 @@ async function enregisterReservation() {
 
             <!-- DISPONIBILITÉ -->
             <div
-              v-if="chargementTables"
+              v-if="chargementTables || chargementDisponibilites"
               class="flex items-center gap-3 rounded-xl border border-line bg-soft p-4 text-sm text-mut"
             >
               <span class="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-pri"></span>
@@ -436,7 +420,14 @@ async function enregisterReservation() {
               "
             >
               <div
-                v-if="tablesDisponibles.length > 0"
+                v-if="erreurDisponibilites"
+                class="rounded-xl border border-err/20 bg-err/5 p-4 text-sm text-err"
+              >
+                {{ erreurDisponibilites }}
+              </div>
+
+              <div
+                v-else-if="tablesDisponibles.length > 0"
                 class="flex items-start gap-3 rounded-xl border border-ok/20 bg-ok/5 p-4"
               >
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ok/10 text-ok">✓</span>
@@ -489,7 +480,7 @@ async function enregisterReservation() {
             <!-- BOUTON -->
             <button
               type="submit"
-              :disabled="enregistrement || chargementTables"
+              :disabled="enregistrement || chargementTables || chargementDisponibilites"
               class="flex w-full items-center justify-center gap-3 rounded-xl bg-degrade px-6 py-4 text-sm font-bold  shadow-lg shadow-pri/15 transition duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <span v-if="enregistrement" class="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>

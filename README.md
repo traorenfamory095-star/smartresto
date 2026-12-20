@@ -110,7 +110,8 @@ Chaque fichier `api/modules/<module>/routes.js` est **chargé automatiquement** 
 |---|---|---|
 | `commandes` (Traoré) | Migré | `/commandes`, `/commandes/:id/statut`, `/lignesCommande` |
 | `stock` (Julien) | Migré | `/ingredients`, `/ingredients/alertes`, `/mouvementsStock` |
-| Plats, catégories, tables, réservations, employés et connexion, factures et paiements, fournisseurs et approvisionnements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
+| `tables` (Théophile) | Migré | `/tables`, `/tables/disponibles`, `/reservations` |
+| Plats, catégories, employés et connexion, factures et paiements, fournisseurs et approvisionnements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
 
 Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichent une erreur. C'est normal.
 
@@ -132,6 +133,44 @@ Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichen
 - **Les erreurs** ont toujours la forme `{ "message": "...", "details": { ... } }`. `useApi()` affiche le `message` des refus 4xx.
 - **Les listes** acceptent les paramètres de JSON Server : `?champ=valeur`, `_sort`, `_order` (`asc` ou `desc`), `_limit`, `_page` et `q` (recherche). Avec `_limit` ou `_page`, le total est dans l'en-tête `X-Total-Count`. Un filtre non prévu par le module renvoie 400.
 - **Les prix, statuts et dates** de création sont décidés par l'API : ne les envoie pas (exemple : `POST /commandes` sans `prixUnitaire`).
+
+## Tables et réservations
+
+Module `api/modules/tables/` : un seul `routes.js` pour les deux ressources. Les jours (`date`, `"2026-12-24"`) et les heures (`heure`, `"20:00"`) restent du texte. Une réservation occupe sa table **2 heures** : deux réservations confirmées de la même table, le même jour, ne peuvent pas commencer à moins de 2 h d'écart.
+
+| Méthode | Chemin | Rôle requis | Ce qu'elle fait |
+|---|---|---|---|
+| GET | `/tables` | aucun | Liste ; filtres `zone`, `actif` ; tri `numero`, `capacite` |
+| GET | `/tables/disponibles?date=&heure=&personnes=` | aucun | Tables actives assez grandes et libres sur ce créneau, les plus petites d'abord ; 400 si un paramètre est mal formé |
+| GET | `/tables/:id` | aucun | Une table, ou 404 |
+| POST | `/tables` | gerant, admin | Crée ; 409 si le numéro existe déjà ; zone `terrasse`, `salle` ou `vip` |
+| PUT, PATCH | `/tables/:id` | gerant, admin | Remplace / modifie |
+| DELETE | `/tables/:id` | gerant, admin | 204 ; 409 si la table a des réservations à venir ou une commande en cours (la désactiver plutôt) |
+| GET | `/reservations` | employé connecté | Liste ; filtres `tableId`, `date`, `statut` ; tri `date`, `heure`, `nbPersonnes` ; recherche `q` sur le nom et le téléphone |
+| GET | `/reservations/:id` | employé connecté | Une réservation, ou 404 |
+| POST | `/reservations` | aucun (le client réserve depuis `/reserver`) | Crée, toujours `confirmee` (le champ `statut` est refusé) ; 400 si date passée ou table trop petite ; 409 si créneau pris |
+| PUT, PATCH | `/reservations/:id` | serveur, gerant, admin | Modifie avec les mêmes contrôles ; le statut ne peut que passer de `confirmee` à `annulee` ou `terminee` ; 409 sur une réservation déjà close |
+| DELETE | `/reservations/:id` | gerant, admin | Supprime, 204 |
+
+`GET /reservations` est protégée parce que la liste contient les noms et téléphones des clients : la page publique `/reserver` passe donc par `/tables/disponibles`.
+
+Exemple : `GET /tables/disponibles?date=2026-12-24&heure=20:00&personnes=5` renvoie les tables 8 et 9 (6 places) puis 10 (8 places).
+
+```json
+[
+  { "id": "650000003915396b00000008", "numero": 8, "capacite": 6, "zone": "salle", "actif": true },
+  { "id": "650000003915396b00000009", "numero": 9, "capacite": 6, "zone": "salle", "actif": true },
+  { "id": "650000003915396b0000000a", "numero": 10, "capacite": 8, "zone": "vip", "actif": true }
+]
+```
+
+Un créneau déjà pris répond `409` :
+
+```json
+{ "message": "La table 3 est déjà réservée à 20:00 ce jour-là", "details": { "heure": "20:00" } }
+```
+
+Index : `numero` unique sur `tables`, et index composé `{ tableId, date, statut }` sur `reservations` (la recherche de conflit filtre toujours sur ces trois champs). Toutes les requêtes, succès et erreurs, sont dans `api/modules/tables/tables.http` (extension VS Code REST Client). Les règles pures (chevauchement, jour à Goma, statuts) sont testées dans `app/tests/tables/`.
 
 ## Les données
 

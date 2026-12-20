@@ -17,7 +17,7 @@ const {
   refresh
 } = await useAsyncData(
   'liste-reservations',
-  recupererReservations,
+  () => recupererReservations(),
   { default: () => [] }
 )
 
@@ -149,8 +149,7 @@ async function annuler(id) {
 
     afficherMessageSucces('Réservation annulée avec succès.')
   } catch (erreur) {
-    messageErreur.value =
-      "Impossible d'annuler cette réservation. Vérifie l'API."
+    messageErreur.value = erreur.message
   } finally {
     enCours.value = false
   }
@@ -193,8 +192,7 @@ function verifierDisponibilite(tableId, date, heure) {
   return !reservations.value.some((reservation) => {
     if(
       reservationEnModification.value &&
-      Number(reservation.id) == 
-      Number(reservationEnModification.value.id)
+      reservation.id === reservationEnModification.value.id
     ){
       return false
     }
@@ -207,7 +205,7 @@ function verifierDisponibilite(tableId, date, heure) {
     }
 
     if (
-      Number(reservation.tableId) !== Number(tableId) ||
+      reservation.tableId !== tableId ||
       reservation.date !== date
     ) {
       return false
@@ -256,7 +254,7 @@ async function enregistrerReservation() {
   messageSucces.value = ''
 
   const table = tables.value.find(
-    (t) => Number(t.id) === Number(formulaire.tableId)
+    (t) => t.id === formulaire.tableId
   )
 
   if (!table || !table.actif) {
@@ -290,8 +288,7 @@ async function enregistrerReservation() {
     nbPersonnes: Number(formulaire.nbPersonnes),
     date: formulaire.date,
     heure: formulaire.heure,
-    tableId: Number(formulaire.tableId),
-    statut: 'confirmee',
+    tableId: formulaire.tableId,
     note: formulaire.note.trim(),
   }
   try {
@@ -306,12 +303,11 @@ async function enregistrerReservation() {
       reservationEnModification.value = null
       fermerModal()
   
-      afficherMessageSucces('Réservation modidiée avec succès.')
+      afficherMessageSucces('Réservation modifiée avec succès.')
 
     } else{
-      await creerReservation({
-        ...donneesReservation, statut: 'confirmee'
-      })
+      // Pas de statut : le serveur le fixe à « confirmee » (il refuse ce champ à la création).
+      await creerReservation(donneesReservation)
       await refresh()
   
       reinitialiserFormulaire()
@@ -320,9 +316,10 @@ async function enregistrerReservation() {
       afficherMessageSucces('Réservation créée avec succès.')
     }
   }catch(erreur){
-    erreurFormulaire.value = reservationEnModification.value
-    ? "Impossible de modifier la réservation. Vérifie l'API."
-    : "Impossible de créer la réservation. Vérifie l'API."
+    // 409 (créneau pris), 400 (table trop petite…) : le serveur explique, on affiche son message
+    // suivi du détail par champ s'il y en a un.
+    const details = Object.values(erreur.cause?.data?.details ?? {}).join(' · ')
+    erreurFormulaire.value = details ? `${erreur.message} : ${details}` : erreur.message
 }finally{
   enregistrement.value = false
 }
@@ -499,7 +496,7 @@ async function enregistrerReservation() {
                 <span class="rounded-lg bg-soft px-3 py-1.5">
                   {{
                     formaterNumeroTable(
-                      tables.find(t => Number(t.id) === Number(reservation.tableId))?.numero ?? '—'
+                      tables.find(t => t.id === reservation.tableId)?.numero ?? '—'
                     )
                   }}
                 </span>

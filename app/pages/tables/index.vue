@@ -21,7 +21,7 @@ const { data: commandes, error: erreurCommandes } = await useAsyncData(
 
 const { data: reservations, error: erreurReservations } = await useAsyncData(
   'plan-salle-reservations',
-  recupererReservations,
+  () => recupererReservations({ statut: 'confirmee' }),
   { default: () => [] }
 )
 
