@@ -1,10 +1,27 @@
 # SmartResto
 
-Application de gestion de restaurant, projet d'équipe Nuxt.
+Application de gestion de restaurant, projet d'équipe. Le site public (accueil, carte, réservation) et l'administration (commandes, cuisine, stock, factures…) sont faits avec Nuxt. Les données passent par une API Express qui les range dans MongoDB.
 
-## Lancer le projet
+Pour aller plus loin :
 
-Il faut **deux terminaux ouverts en même temps**.
+- `CONTRIBUTING.md` : règles de l'équipe (qui écrit quoi, cycle des commandes, Git).
+- `INSTALLATION-SOCLE.md` : détail du socle de l'API et des routes des commandes.
+- La seconde moitié de ce fichier : propriétaire de chaque fichier.
+
+## Pile technique
+
+| Partie | Outils |
+|---|---|
+| Site et administration | Nuxt 4, Vue 3, Tailwind CSS 4 |
+| API | Node.js, Express 5, Mongoose 9 |
+| Base de données | MongoDB (installé en local, service Windows « MongoDB ») |
+| Tests | Vitest |
+
+Il faut **Node.js 20.19 ou plus récent** et **MongoDB** installé sur la machine.
+
+## Lancer le projet (Windows)
+
+Il faut **deux terminaux ouverts en même temps** : un pour l'API, un pour le site.
 
 ### 1. Première fois seulement
 
@@ -12,21 +29,45 @@ Il faut **deux terminaux ouverts en même temps**.
 git clone <adresse-du-depot>
 cd smartresto
 npm install
+copy .env.example .env
 ```
 
-### 2. Terminal 1 : l'API (données)
+Le fichier `.env` contient les réglages de ta machine. **Il ne se commite jamais** (il est dans `.gitignore`).
+
+| Variable | Rôle | Valeur par défaut |
+|---|---|---|
+| `MONGODB_URI` | Adresse de la base MongoDB | `mongodb://127.0.0.1:27017/smartresto` |
+| `PORT` | Port de l'API | `3001` |
+| `FRONT_ORIGIN` | Adresse du site autorisée à appeler l'API (CORS) | `http://localhost:3000` |
+| `JWT_SECRET` | Clé de signature des jetons de connexion (module de Gaël) | vide pour l'instant |
+
+### 2. Vérifier que MongoDB tourne
+
+MongoDB s'installe comme un service Windows. Dans PowerShell :
+
+```powershell
+Get-Service MongoDB
+```
+
+S'il n'est pas `Running` : `Start-Service MongoDB` (dans un PowerShell lancé en administrateur).
+
+### 3. Remplir la base
+
+```bash
+npm run db:import
+```
+
+Cette commande **vide la base et la remplit** avec les fichiers `db/*.json`. Relance-la quand tu veux repartir des données de départ.
+
+### 4. Terminal 1 : l'API
 
 ```bash
 npm run api
 ```
 
-L'API tourne sur http://localhost:3001. Pour vérifier, ouvre
-http://localhost:3001/plats : tu dois voir du JSON.
+L'API tourne sur http://localhost:3001 et redémarre seule quand tu modifies un fichier de `api/`. Pour vérifier, ouvre http://localhost:3001/sante : tu dois voir `{"api":"ok","base":"connectée"}`.
 
-⚠️ Cette commande **remet tes données à zéro** à chaque lancement.
-Pour garder tes données, utilise `npm run api:garder`.
-
-### 3. Terminal 2 : le site
+### 5. Terminal 2 : le site
 
 ```bash
 npm run dev
@@ -34,10 +75,97 @@ npm run dev
 
 Le site tourne sur http://localhost:3000.
 
-### Si ça ne marche pas
+## Scripts npm
 
-- `Port already in use` : un ancien terminal est encore ouvert. Ferme-le.
-- Page blanche : vérifie que l'API (terminal 1) tourne bien.
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | Lance le site Nuxt en développement (port 3000) |
+| `npm run api` | Lance l'API Express avec nodemon (port 3001) |
+| `npm run db:import` | Vide MongoDB et la remplit depuis `db/*.json` |
+| `npm run db:check` | Vérifie les références entre les fichiers `db/*.json` (à lancer avant une PR qui touche `db/`) |
+| `npm test` | Lance tous les tests Vitest |
+| `npm run build` | Construit le site pour la production |
+| `npm run generate` | Génère une version statique du site |
+| `npm run preview` | Prévisualise la version construite |
+| `npm run api:garder` | **Ancien mode, obsolète** : lance JSON Server sur `db.json`. Il n'utilise ni MongoDB ni les règles de l'API. À ne plus utiliser. |
+
+## L'API en bref
+
+```
+api/
+├── index.js          démarrage : connexion à MongoDB puis écoute sur PORT
+├── app.js            Express, CORS, /sante, chargement des modules, gestion des erreurs
+├── config.js         lecture du fichier .env
+├── socle/            outils communs à tous les modules
+├── modules/          un dossier par module : modele.js + routes.js
+└── scripts/
+    └── importer.js   npm run db:import
+```
+
+### Les modules
+
+Chaque fichier `api/modules/<module>/routes.js` est **chargé automatiquement** : il exporte par défaut un `Router` d'Express. Il n'y a rien à déclarer ailleurs.
+
+| Module | État | Routes |
+|---|---|---|
+| `commandes` (Traoré) | Migré | `/commandes`, `/commandes/:id/statut`, `/lignesCommande` |
+| `stock` (Julien) | Migré | `/ingredients`, `/ingredients/alertes`, `/mouvementsStock` |
+| Plats, catégories, tables, réservations, employés et connexion, factures et paiements, fournisseurs et approvisionnements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
+
+Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichent une erreur. C'est normal.
+
+### Les outils du socle (`api/socle/`)
+
+| Fichier | Outil | À quoi il sert |
+|---|---|---|
+| `erreurs.js` | `ErreurApi` | `throw new ErreurApi(409, 'message', details)` : l'erreur est renvoyée proprement |
+| `filtres.js` | `lister()` | Liste avec filtres, tri, pagination et recherche, comme JSON Server |
+| `corps.js` | `champsAutorises()` | Refuse (400) tout champ non prévu dans le corps d'une requête |
+| `ids.js` | `verifierId()` | Vérifie un identifiant (400 s'il est mal formé) |
+| `droits.js` | `exigerConnexion`, `exigerRole(...)` | Droits d'accès. **Version provisoire** : tout le monde est admin jusqu'à la version de Gaël |
+| `appelInterne.js` | `appelApi()` | Appelle la route d'un autre module |
+| `json.js` | — | Transforme `_id` en `id` et ne renvoie jamais de mot de passe |
+
+### Ce qu'il faut savoir côté site
+
+- **Les identifiants sont du texte** (ObjectId de MongoDB, ex. `650000007cefc05100000017`). Plus de `Number()` ni de `parseInt()` sur un id : compare-les en texte.
+- **Les erreurs** ont toujours la forme `{ "message": "...", "details": { ... } }`. `useApi()` affiche le `message` des refus 4xx.
+- **Les listes** acceptent les paramètres de JSON Server : `?champ=valeur`, `_sort`, `_order` (`asc` ou `desc`), `_limit`, `_page` et `q` (recherche). Avec `_limit` ou `_page`, le total est dans l'en-tête `X-Total-Count`. Un filtre non prévu par le module renvoie 400.
+- **Les prix, statuts et dates** de création sont décidés par l'API : ne les envoie pas (exemple : `POST /commandes` sans `prixUnitaire`).
+
+## Les données
+
+- `db/*.json` : les données de départ, une ressource par fichier. C'est la seule source de `npm run db:import`. Pour changer les données partagées, modifie ton fichier dans une PR, puis lance `npm run db:check`.
+- `db.json` et `db-*.json` ne sont plus utilisés par l'API. Ils ne servaient qu'à l'ancien mode JSON Server (`npm run api:garder`).
+- L'import garde les correspondances entre ressources : un ancien numéro devient toujours le même ObjectId sur toutes les machines.
+
+## Tests
+
+```bash
+npm test
+```
+
+Les tests sont dans `app/tests/<module>/` pour le site, et dans `tests/<module>/` pour la logique de l'API (exemple : `tests/stock/`).
+
+## Travailler en équipe (Git)
+
+1. Mets `main` à jour : `git checkout main` puis `git pull origin main`.
+2. Crée ta branche : `git checkout -b feat/<module>-<prenom>` (exemple : `feat/plats-tresor`).
+3. Commits avec un préfixe : `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
+4. Avant de pousser : `git pull origin main` sur ta branche, puis `npm test`.
+5. Ouvre une Pull Request. Seul Traoré fusionne dans `main`. Ses propres PR sont relues par un autre membre.
+
+Ne commite jamais `.env`, ni `node_modules`. Les règles complètes sont dans `CONTRIBUTING.md`.
+
+## Si ça ne marche pas
+
+- **`/sante` répond `"base":"déconnectée"` ou l'API s'arrête au démarrage** : MongoDB ne tourne pas. Vérifie avec `Get-Service MongoDB`, puis lance `Start-Service MongoDB`. Vérifie aussi `MONGODB_URI` dans `.env`.
+- **`.env` absent** : `copy .env.example .env`.
+- **`Port already in use` (3000 ou 3001)** : un ancien terminal est encore ouvert. Ferme-le, ou cherche le programme avec `netstat -ano | findstr :3001`.
+- **« Route inconnue : GET /plats »** (ou `/tables`, `/categories`…) : ce module n'est pas encore migré vers l'API. Ce n'est pas une erreur de ta part.
+- **« Identifiant mal formé »** : un id envoyé n'est pas un ObjectId. Cherche un `Number()` ou un ancien id numérique dans le code.
+- **Page blanche ou « Impossible de joindre l'API »** : vérifie que l'API (terminal 1) tourne bien.
+- **Données bizarres après tes essais** : `npm run db:import` remet tout à zéro.
 
 ## API fournisseurs et approvisionnements
 
@@ -58,10 +186,11 @@ Le module de Sammy expose les routes suivantes :
 | DELETE | `/approvisionnements/:id` | admin, gérant | Supprime une commande non reçue |
 
 # Propriété des fichiers — SmartResto
+## Propriété des fichiers
 
 Ce document précise le propriétaire de chaque fichier et les limites de modification. Il complète `CONTRIBUTING.md`, qui reste la référence officielle. Les commentaires placés dans les fichiers source rappellent ces règles ; pour les fichiers JSON et `package.json`, où les commentaires invalideraient le format, cette table fait foi.
 
-## Membres et périmètres
+### Membres et périmètres
 
 - **Traoré — Tech Leader + Commandes** : socle Nuxt, layout, API commune, notifications, formatage, configuration, scripts de base de données, commandes et lignes de commande. Fusionne les PR dans `main`. Les PR de Traoré doivent être relues par un autre membre. Possède aussi les composants et fonctions partagés (`app/components/ui/`, `app/utils/`, couleurs du thème) et le site public (accueil, à propos, spéciaux, contact).
 - **Théophile — Tables et réservations** : pages, composants, composable et données de tables/réservations.
@@ -74,7 +203,7 @@ Ce document précise le propriétaire de chaque fichier et les limites de modifi
 - **Sammy — Fournisseurs et approvisionnements** : pages, composants, composable et données fournisseurs/approvisionnements.
 - **Resia — Rapports de ventes** : pages, composants et composable des rapports ; lecture des données par l’API uniquement.
 
-## Propriétaire des fichiers présents
+### Propriétaire des fichiers présents
 
 | Chemin relatif à `smartresto/` | Propriétaire | Limite principale |
 |---|---|---|
@@ -118,15 +247,19 @@ Ce document précise le propriétaire de chaque fichier et les limites de modifi
 | `tsconfig.json` | Traoré | Configuration TypeScript partagée |
 | `package.json` | Traoré | Scripts/dépendances ; aucune dépendance ajoutée sans son accord |
 | `package-lock.json` | Traoré | Verrouillage des dépendances ; ne pas modifier séparément de `package.json` |
-| `scripts/build-db.js` | Traoré | Construit `db.json` depuis `db/*.json` |
+| `scripts/build-db.js` | Traoré | Construisait `db.json` pour l'ancien mode JSON Server ; plus utilisé par l'API |
 | `scripts/verifier-db.js` | Traoré | Validation des données/références |
 | `README.md` | Traoré | Instructions d’installation et de démarrage |
 | `.gitignore` | Traoré | Fichiers exclus de Git |
-| `.github/pull_request_template.md` | Traoré | Modèle partagé des PR |
 | `CONTRIBUTING.md` (à la racine du dépôt) | Traoré, avec règles communes à l’équipe | Document de référence ; changements annoncés à toute l’équipe |
-| `tests/exemple.test.js`, `tests/socle/*` | Traoré | Tests du socle (formatage, navigation, statuts, erreurs de l’API) |
+| `app/tests/exemple.test.js`, `app/tests/socle/*` | Traoré | Tests du socle (formatage, navigation, statuts, erreurs de l’API) |
+| `api/app.js`, `api/index.js`, `api/config.js`, `api/socle/*`, `api/scripts/*` | Traoré | Socle de l'API ; `api/socle/droits.js` sera remplacé par Gaël |
+| `api/modules/commandes/*` | Traoré | Routes des commandes et des lignes de commande |
+| `api/modules/stock/*`, `tests/stock/*` | Julien | Routes des ingrédients et des mouvements de stock |
+| `.env.example` | Traoré | Modèle du fichier `.env` (jamais de vraie valeur secrète) |
+| `INSTALLATION-SOCLE.md` | Traoré | Guide du socle de l'API |
 
-## Propriétaire des données JSON
+### Propriétaire des données JSON
 
 Les fichiers JSON ne supportent pas les commentaires. Ne pas ajouter de `//` ou `/* */` dans ces fichiers : cela casserait le JSON. Leur propriété est déclarée ici.
 
@@ -145,9 +278,9 @@ Les fichiers JSON ne supportent pas les commentaires. Ne pas ajouter de `//` ou 
 | `db/mouvementsStock.json` | Julien | Sammy peut créer un mouvement `entree` à la réception ; pas de réécriture de l’historique |
 | `db/fournisseurs.json` | Sammy | Écriture par Sammy uniquement |
 | `db/approvisionnements.json` | Sammy | Écriture par Sammy uniquement |
-| `db.json` | Généré localement | Ne pas modifier manuellement ni versionner ; `npm run api` le reconstruit |
+| `db.json`, `db-*.json` | Ancien mode JSON Server | Plus utilisés par l'API ; ne pas modifier |
 
-## Fichiers à créer par module
+### Fichiers à créer par module
 
 Ces fichiers n’étaient pas tous présents dans l’archive. Créez-les seulement si nécessaires, en conservant les propriétaires suivants :
 
@@ -164,9 +297,10 @@ Ces fichiers n’étaient pas tous présents dans l’archive. Créez-les seulem
 | `app/components/stock/*`, `app/composables/useStock.js` | Julien |
 | `app/components/fournisseurs/*`, `app/composables/useFournisseurs.js` | Sammy |
 | `app/components/rapports/*`, `app/composables/useRapports.js` | Resia |
-| `tests/<module>/*` | Propriétaire du module correspondant |
+| `app/tests/<module>/*`, `tests/<module>/*` | Propriétaire du module correspondant |
+| `api/modules/<module>/*` | Propriétaire du module correspondant |
 
-## Composants et fonctions partagés du socle
+### Composants et fonctions partagés du socle
 
 Le socle fournit à tous les modules :
 
@@ -179,13 +313,13 @@ Ils s’utilisent sans import (Nuxt les importe tout seul). Ce n’est pas « im
 
 Contrat de `useAuth().peut(chemin)` : il reçoit un chemin (`"/plats"`, `"/stock/mouvements"`) ; une sous-page suit le droit de son module (`trouverLien(chemin)` renvoie le module). `seConnecter(email, motDePasse)` renvoie `{ ok: true }` ou `{ ok: false, erreur: 'message lisible' }`.
 
-## Règles non négociables
+### Règles non négociables
 
 1. Ne modifier que ses fichiers. Si un changement est nécessaire ailleurs, ouvrir une Issue et obtenir l’accord du propriétaire.
 2. Communiquer entre modules via l’API, pas par imports directs du code d’un autre module.
 3. Aucun commit direct sur `main`. Utiliser `feat/<module>-<prenom>` et une Pull Request.
 4. Seul Traoré fusionne les PR ; ses propres PR sont relues par un autre membre.
 5. Aucune dépendance nouvelle sans accord de Traoré.
-6. `npm run api` reconstruit `db.json` et réinitialise les données ; `npm run api:garder` relance l’API sans cette reconstruction.
+6. `npm run db:import` remet les données de MongoDB à zéro depuis `db/*.json` ; `npm run api` lance l’API sans toucher aux données.
 7. Cycle des commandes : `en_attente → en_preparation → prete → servie → payee`; l’annulation est possible avant `payee`.
 8. Les composants et fonctions du socle (section précédente) s’utilisent librement mais ne se modifient pas : Issue à Traoré. Pas de bibliothèque de composants ni d’icônes ajoutée.

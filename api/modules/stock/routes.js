@@ -1,28 +1,34 @@
-import { Router } from 'express';
-import mongoose from 'mongoose';
-import { Ingredient, MouvementStock } from './modele.js';
-import { creerMouvement } from './controleur.js';
-import { exigerConnexion, exigerRole } from '../../socle/droits.js';
+import { Router } from 'express'
+import mongoose from 'mongoose'
+import { ErreurApi } from '../../socle/erreurs.js'
+import { verifierId } from '../../socle/ids.js'
+import { champsAutorises } from '../../socle/corps.js'
+import { lister } from '../../socle/filtres.js'
+import { exigerConnexion, exigerRole } from '../../socle/droits.js'
+import { Ingredient, MouvementStock } from './modele.js'
+import { creerMouvement } from './controleur.js'
 
-const router = Router();
+const routeur = Router()
+const ecriture = exigerRole('admin', 'gerant')
 
-const CHAMPS = ['nom', 'unite', 'seuilAlerte', 'prixUnitaire', 'fournisseurId'];
-const ECRITURE = exigerRole('admin', 'gerant');
-const estId = (v) => mongoose.isObjectIdOrHexString(v);
 
-function garderChamps(body, extra = []) {
-  const out = {};
-  const source = body ?? {};
-  for (const c of [...CHAMPS, ...extra]) if (source[c] !== undefined) out[c] = source[c];
-  return out;
+const CHAMPS = ['nom', 'unite', 'seuilAlerte', 'prixUnitaire', 'fournisseurId']
+
+
+const lire = (collection, id) => mongoose.connection.collection(collection).findOne({ _id: id })
+
+async function trouver(Modele, id, nom) {
+  const document = await Modele.findById(verifierId(id))
+  if (!document) throw new ErreurApi(404, `${nom} introuvable`)
+  return document
 }
 
-async function fournisseurExiste(id) {
-  if (!estId(id)) return false;
-  const doc = await mongoose.connection
-    .collection('fournisseurs')
-    .findOne({ _id: new mongoose.Types.ObjectId(id) });
-  return !!doc;
+async function verifierFournisseur(valeur) {
+  const id = verifierId(valeur, 'fournisseurId')
+  if (!await lire('fournisseurs', id)) {
+    throw new ErreurApi(400, 'Fournisseur inconnu', { fournisseurId: valeur })
+  }
+  return id
 }
 
 // ---------- /ingredients (routes fixes AVANT /:id) ----------
