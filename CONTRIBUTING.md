@@ -18,6 +18,7 @@ Vous ne modifiez que ce qui vous appartient. Si vous avez besoin d'un changement
 | Julien | Ingrédients et stock | `pages/stock/`, `components/stock/`, `composables/useStock.js`, `db/ingredients.json`, `db/mouvementsStock.json` |
 | Sammy | Fournisseurs et approvisionnements | `pages/fournisseurs/`, `pages/approvisionnements/`, `components/fournisseurs/`, `composables/useFournisseurs.js`, `db/fournisseurs.json`, `db/approvisionnements.json` |
 | Resia | Rapports de ventes | `pages/rapports/`, `components/rapports/`, `composables/useRapports.js` |
+| Pierre-Joseph | Avis et notes | `api/modules/avis/`, `pages/avis/`, `components/avis/`, `composables/useAvis.js`, `db/avis.json` |
 
 Les tests de chacun vivent dans `tests/<module>/`.
 
@@ -37,6 +38,7 @@ Lire n'importe quelle ressource est toujours permis. Écrire est réservé :
 | `fournisseurs`, `approvisionnements` | Sammy |
 | `factures`, `paiements` | Jean-Pierre |
 | `employes` | Gaël |
+| `avis` | Pierre-Joseph |
 
 ## 3. Cycle de vie d'une commande
 
