@@ -1,7 +1,7 @@
 <script setup>
 const api = useApi()
 const router = useRouter()
-const { succes, erreur } = useNotifier()
+const { succes } = useNotifier()
 
 const ROLES = [
   { valeur: 'admin', libelle: 'Admin' },
@@ -22,34 +22,25 @@ watch(form, () => { erreurFormulaire.value = '' }, { deep: true })
 
 async function soumettre() {
   if (envoi.value) return
-  const nom = form.nom.trim()
-  const email = form.email.trim().toLowerCase()
 
-  if (!nom) { erreurFormulaire.value = 'Le nom complet est obligatoire.'; return }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { erreurFormulaire.value = 'Saisissez une adresse e-mail valide.'; return }
-  if (form.motDePasse.length < 4) { erreurFormulaire.value = 'Le mot de passe doit contenir au moins 4 caractères.'; return }
+  const erreurs = validerEmploye(form, { motDePasseRequis: true })
+  const premiere = Object.values(erreurs)[0]
+  if (premiere) { erreurFormulaire.value = premiere; return }
 
   envoi.value = true
   try {
-    // Un e-mail = un compte
-    const existants = await api.lire('/employes')
-    if ((Array.isArray(existants) ? existants : []).some(e => e.email.toLowerCase() === email)) {
-      erreurFormulaire.value = 'Un employé utilise déjà cette adresse e-mail.'
-      return
-    }
+    // Pas de creeLe : le serveur le fixe. L'e-mail en double est refusé par le serveur (409).
     await api.creer('/employes', {
-      nom,
-      email,
+      nom: form.nom.trim(),
+      email: form.email.trim().toLowerCase(),
       motDePasse: form.motDePasse,
       role: form.role,
-      actif: form.actif,
-      creeLe: new Date().toISOString().slice(0, 10)
+      actif: form.actif
     })
     succes('Employé créé')
     router.push('/personnel')
   } catch (e) {
-    erreur(e.message)
-  } finally {
+    erreurFormulaire.value = messageErreurApi(e)
     envoi.value = false
   }
 }
