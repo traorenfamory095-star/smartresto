@@ -85,59 +85,22 @@ describe('approvisionnements : validation des lignes', () => {
 })
 
 describe('approvisionnements : réception', () => {
-  function creerApiReception({ echecMouvement = false } = {}) {
-    const appro = {
-      id: 8,
-      statut: 'commande',
-      lignes: [{ ingredientId: 2, quantite: 3 }],
-    }
-    const ingredient = { id: 2, nom: 'Riz', stock: 5 }
-    const mouvements = []
+  it('appelle la route serveur dédiée de réception', async () => {
     const api = {
-      lire: vi.fn(async (chemin, parametres) => {
-        if (chemin === '/approvisionnements/8') return { ...appro, lignes: [...appro.lignes] }
-        if (chemin === '/ingredients/2') return { ...ingredient }
-        if (chemin === '/mouvementsStock') return mouvements.filter(m => m.motif === parametres.motif)
-        throw new Error(`Chemin inattendu : ${chemin}`)
-      }),
-      modifier: vi.fn(async (chemin, donnees) => {
-        if (chemin === '/ingredients/2') Object.assign(ingredient, donnees)
-        else if (chemin === '/approvisionnements/8') Object.assign(appro, donnees)
-        else throw new Error(`Chemin inattendu : ${chemin}`)
-      }),
-      creer: vi.fn(async (chemin, donnees) => {
-        if (echecMouvement) throw new Error('Échec du mouvement')
-        mouvements.push({ id: mouvements.length + 1, ...donnees })
-      }),
-      supprimer: vi.fn(async (chemin) => {
-        const id = Number(chemin.split('/').pop())
-        const index = mouvements.findIndex(m => m.id === id)
-        if (index >= 0) mouvements.splice(index, 1)
-      }),
+      lire: vi.fn(),
+      modifier: vi.fn().mockResolvedValue({ id: 8, statut: 'recue' }),
     }
-    return { api, appro, ingredient, mouvements }
-  }
-
-  it('met à jour le stock et marque la commande reçue après création du mouvement', async () => {
-    const { api, appro, ingredient, mouvements } = creerApiReception()
     vi.stubGlobal('useApi', () => api)
 
-    await useFournisseurs().receptionner(appro)
-
-    expect(ingredient.stock).toBe(8)
-    expect(mouvements).toHaveLength(1)
-    expect(appro.statut).toBe('recue')
+    await expect(useFournisseurs().receptionner({ id: 8, statut: 'commande' }))
+      .resolves.toEqual({ id: 8, statut: 'recue' })
+    expect(api.modifier).toHaveBeenCalledWith('/approvisionnements/8/recevoir', {})
   })
 
-  it('restaure le stock si la création du mouvement échoue', async () => {
-    const { api, appro, ingredient, mouvements } = creerApiReception({ echecMouvement: true })
-    vi.stubGlobal('useApi', () => api)
-
-    await expect(useFournisseurs().receptionner(appro)).rejects.toThrow('Les modifications ont été annulées')
-
-    expect(ingredient.stock).toBe(5)
-    expect(mouvements).toHaveLength(0)
-    expect(appro.statut).toBe('commande')
+  it('refuse une réception déjà traitée côté front', async () => {
+    vi.stubGlobal('useApi', () => ({ modifier: vi.fn() }))
+    await expect(useFournisseurs().receptionner({ id: 8, statut: 'recue' }))
+      .rejects.toThrow('Cet approvisionnement est déjà traité.')
   })
 })
 

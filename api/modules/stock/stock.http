@@ -3,6 +3,9 @@
 ### Liste des ingrédients
 GET {{url}}/ingredients
 
+### Ingrédients d'un fournisseur (remplacer par un vrai ObjectId)
+GET {{url}}/ingredients?fournisseurId=COLLE_UN_ID_ICI
+
 ### Alertes de stock
 GET {{url}}/ingredients/alertes
 

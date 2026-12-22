@@ -49,7 +49,7 @@ async function charger() {
   chargement.value = true
   erreurMsg.value = ''
   try {
-    const id = Number(route.params.id)
+    const id = route.params.id
     const [f, i, a] = await Promise.all([
       lire(id),
       api.lire('/ingredients', { fournisseurId: id }),
@@ -87,7 +87,7 @@ async function enregistrer() {
   }
   enregistrement.value = true
   try {
-    await modifier(fournisseur.value.id, { ...fournisseur.value, ...donnees })
+    await modifier(fournisseur.value.id, donnees)
     fournisseur.value = { ...fournisseur.value, ...donnees }
     succes('Fournisseur enregistré')
   } catch (e) {
