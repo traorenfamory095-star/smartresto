@@ -4,6 +4,13 @@
 @avis1 = 650000001a9508ca00000001
 @plat1 = 650000009379f7e000000001
 @plat3 = 650000009379f7e000000003
+@avis10 = 650000001a9508ca0000000a
+@plat15 = 650000009379f7e00000000f
+@platInconnu = 650000009379f7e0000003e7
+@cmd1 = 650000007cefc05100000001
+@cmd2 = 650000007cefc05100000002
+@cmd23 = 650000007cefc05100000017
+@cmdInconnue = 650000007cefc051000003e7
 
 ### 1. Liste complète des avis (triés du plus récent au plus ancien) : 200
 GET {{api}}/avis
@@ -80,3 +87,122 @@ Content-Type: application/json
   "nomClient": "A",
   "note": 4
 }
+
+### 14. Erreur — détail d'un avis masqué pour le public : 404
+GET {{api}}/avis/{{avis10}}
+
+### 15. Erreur — plat inexistant en base : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{platInconnu}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 4
+}
+
+### 16. Erreur — commande inexistante en base : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "commandeId": "{{cmdInconnue}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 4
+}
+
+### 17. Erreur — commande non payée (commande 23 en_attente) : 409
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "commandeId": "{{cmd23}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 4
+}
+
+### 18. Erreur — plat absent des lignes de la commande 1 : 400
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat1}}",
+  "commandeId": "{{cmd1}}",
+  "nomClient": "Jean-Luc Kasa",
+  "note": 4
+}
+
+### 19. Créer un avis valide lié à une commande payée (commande 2, plat 15) : 201
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat15}}",
+  "commandeId": "{{cmd2}}",
+  "nomClient": "Nadine Banza",
+  "note": 5,
+  "commentaire": "Servi bien chaud."
+}
+
+### 20. Erreur — doublon sur la même paire (commande 2, plat 15) : 409
+POST {{api}}/avis
+Content-Type: application/json
+
+{
+  "platId": "{{plat15}}",
+  "commandeId": "{{cmd2}}",
+  "nomClient": "Nadine Banza",
+  "note": 4
+}
+
+### 21. Résumé des moyennes par plat (avis visibles uniquement) : 200
+GET {{api}}/avis/resume
+
+### 22. Modération — masquer un avis (gérant/admin) : 200
+PATCH {{api}}/avis/{{avis1}}
+Content-Type: application/json
+
+{
+  "statut": "masque"
+}
+
+### 23. Modération — réafficher un avis : 200
+PATCH {{api}}/avis/{{avis1}}
+Content-Type: application/json
+
+{
+  "statut": "visible"
+}
+
+### 24. Erreur — statut invalide au PATCH : 400
+PATCH {{api}}/avis/{{avis1}}
+Content-Type: application/json
+
+{
+  "statut": "archive"
+}
+
+### 25. Erreur — champ interdit au PATCH (note) : 400
+PATCH {{api}}/avis/{{avis1}}
+Content-Type: application/json
+
+{
+  "note": 1
+}
+
+### 26. Erreur — PATCH sur un avis introuvable : 404
+PATCH {{api}}/avis/650000000000000000000999
+Content-Type: application/json
+
+{
+  "statut": "masque"
+}
+
+### 27. Suppression d'un avis (admin) : 204
+DELETE {{api}}/avis/{{avis10}}
+
+### 28. Erreur — DELETE sur l'avis déjà supprimé : 404
+DELETE {{api}}/avis/{{avis10}}
+
