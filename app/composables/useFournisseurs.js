@@ -33,6 +33,9 @@ export function validerLignesAppro(lignes, fournisseurId, ingredients) {
   if (fournisseurId === null || fournisseurId === undefined || fournisseurId === '') {
     return 'Choisissez un fournisseur.'
   }
+  if (!Array.isArray(ingredients) || ingredients.length === 0) {
+    return "Aucun ingrédient n'est associé à ce fournisseur."
+  }
   if (!Array.isArray(lignes) || lignes.length === 0) {
     return 'Ajoutez au moins une ligne.'
   }

@@ -72,6 +72,12 @@ describe('approvisionnements : validation des lignes', () => {
     )).toBeNull()
   })
 
+  it('refuse une création lorsque le fournisseur n’a aucun ingrédient', () => {
+    expect(validerLignesAppro([], 1, [])).toBe(
+      "Aucun ingrédient n'est associé à ce fournisseur.",
+    )
+  })
+
   it.each([
     [[], 1, ingredients, 'Ajoutez au moins une ligne.'],
     [[{ ingredientId: null, quantite: 1, prixUnitaire: 1 }], 1, ingredients, 'Ligne 1 : choisissez un ingrédient.'],

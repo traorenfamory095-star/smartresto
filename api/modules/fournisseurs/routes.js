@@ -227,6 +227,14 @@ routeur.put('/approvisionnements/:id', ecriture, async (req, res) => {
   }
   if (corps.lignes !== undefined) {
     corps.lignes = await validerLignes(corps.fournisseurId ?? approvisionnement.fournisseurId, corps.lignes)
+  } else if (corps.fournisseurId !== undefined &&
+    String(corps.fournisseurId) !== String(approvisionnement.fournisseurId)) {
+    const lignesExistantes = approvisionnement.lignes.map((ligne) => ({
+      ingredientId: String(ligne.ingredientId),
+      quantite: ligne.quantite,
+      prixUnitaire: ligne.prixUnitaire
+    }))
+    await validerLignes(corps.fournisseurId, lignesExistantes)
   }
   if (corps.dateCommande !== undefined) corps.dateCommande = verifierDateCalendrier(corps.dateCommande, 'dateCommande')
   if (corps.dateLivraisonPrevue !== undefined) {
@@ -252,6 +260,14 @@ routeur.patch('/approvisionnements/:id', ecriture, async (req, res) => {
   }
   if (corps.lignes !== undefined) {
     corps.lignes = await validerLignes(corps.fournisseurId ?? approvisionnement.fournisseurId, corps.lignes)
+  } else if (corps.fournisseurId !== undefined &&
+    String(corps.fournisseurId) !== String(approvisionnement.fournisseurId)) {
+    const lignesExistantes = approvisionnement.lignes.map((ligne) => ({
+      ingredientId: String(ligne.ingredientId),
+      quantite: ligne.quantite,
+      prixUnitaire: ligne.prixUnitaire
+    }))
+    await validerLignes(corps.fournisseurId, lignesExistantes)
   }
   if (corps.dateCommande !== undefined) corps.dateCommande = verifierDateCalendrier(corps.dateCommande, 'dateCommande')
   if (corps.dateLivraisonPrevue !== undefined) {

@@ -111,7 +111,8 @@ Chaque fichier `api/modules/<module>/routes.js` est **chargé automatiquement** 
 | `commandes` (Traoré) | Migré | `/commandes`, `/commandes/:id/statut`, `/lignesCommande` |
 | `stock` (Julien) | Migré | `/ingredients`, `/ingredients/alertes`, `/mouvementsStock` |
 | `tables` (Théophile) | Migré | `/tables`, `/tables/disponibles`, `/reservations` |
-| Plats, catégories, employés et connexion, factures et paiements, fournisseurs et approvisionnements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
+| `fournisseurs` (Sammy) | Migré | `/fournisseurs`, `/approvisionnements` |
+| Plats, catégories, employés et connexion, factures et paiements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
 
 Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichent une erreur. C'est normal.
 
@@ -211,19 +212,22 @@ Ne commite jamais `.env`, ni `node_modules`. Les règles complètes sont dans `C
 
 Le module de Sammy expose les routes suivantes :
 
-| Méthode | Chemin | Rôle | Description |
-|---|---|---|---|
-| GET | `/fournisseurs` | connecté | Liste les fournisseurs |
-| GET | `/fournisseurs/:id` | connecté | Affiche un fournisseur |
-| POST | `/fournisseurs` | admin, gérant | Crée un fournisseur |
-| PUT/PATCH | `/fournisseurs/:id` | admin, gérant | Modifie un fournisseur |
-| DELETE | `/fournisseurs/:id` | admin, gérant | Supprime un fournisseur sans approvisionnement |
-| GET | `/approvisionnements` | connecté | Liste les approvisionnements |
-| GET | `/approvisionnements/:id` | connecté | Affiche un approvisionnement |
-| POST | `/approvisionnements` | admin, gérant | Crée une commande avec ses lignes |
-| PUT/PATCH | `/approvisionnements/:id` | admin, gérant | Modifie une commande non reçue |
-| PATCH | `/approvisionnements/:id/recevoir` | admin, gérant | Reçoit la commande et appelle l'API stock |
-| DELETE | `/approvisionnements/:id` | admin, gérant | Supprime une commande non reçue |
+| Méthode | Chemin | Rôle | Description | Exemple de réponse |
+|---|---|---|---|---|
+| GET | `/fournisseurs` | connecté | Liste les fournisseurs; filtres `categorie`, `_sort`, `_order`, `_limit`, `_page`, `q` | `200 [{"id":"…","nom":"Pêcherie du Lac Kivu"}]` |
+| GET | `/fournisseurs/:id` | connecté | Affiche un fournisseur | `200 {"id":"…","nom":"Pêcherie du Lac Kivu"}` |
+| POST | `/fournisseurs` | admin, gérant | Crée un fournisseur | `201 {"id":"…","nom":"Nouveau fournisseur"}` |
+| PUT/PATCH | `/fournisseurs/:id` | admin, gérant | Modifie un fournisseur | `200 {"id":"…","nom":"Fournisseur modifié"}` |
+| DELETE | `/fournisseurs/:id` | admin, gérant | Supprime un fournisseur sans approvisionnement | `204` sans corps |
+| GET | `/approvisionnements` | connecté | Liste les approvisionnements; filtres `fournisseurId`, `statut`, `_sort`, `_order`, `_limit`, `_page` | `200 [{"id":"…","statut":"commande"}]` |
+| GET | `/approvisionnements/:id` | connecté | Affiche un approvisionnement | `200 {"id":"…","statut":"commande","lignes":[…]}` |
+| POST | `/approvisionnements` | admin, gérant | Crée une commande avec ses lignes | `201 {"id":"…","statut":"commande","lignes":[…]}` |
+| PUT/PATCH | `/approvisionnements/:id` | admin, gérant | Modifie une commande non reçue | `200 {"id":"…","statut":"commande"}` |
+| PATCH | `/approvisionnements/:id/recevoir` | admin, gérant | Reçoit la commande et appelle l'API stock | `200 {"id":"…","statut":"recue","dateReception":"AAAA-MM-JJ"}` |
+| DELETE | `/approvisionnements/:id` | admin, gérant | Supprime une commande non reçue | `204` sans corps |
+
+Les erreurs utilisent la forme `{"message":"…","details":{}}`. Les données invalides renvoient `400`, une ressource absente `404` et une suppression ou réception incompatible avec l'état courant `409`.
+Les exemples exécutables, y compris les cas d'erreur, sont dans [`api/modules/fournisseurs/approvisionnements.http`](./api/modules/fournisseurs/approvisionnements.http).
 
 # Propriété des fichiers — SmartResto
 ## Propriété des fichiers

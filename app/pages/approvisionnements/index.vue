@@ -46,7 +46,11 @@ async function recevoir(a) {
   }
 }
 
-const reference = (a) => `APP-${String(a.id).padStart(4, '0')}`
+const reference = (a) => {
+  const id = String(a.id ?? '')
+  const suffixe = id.length === 24 ? id.slice(-8).replace(/^0+/, '') : id
+  return `APP-${suffixe || '0000'}`
+}
 const nomF = (id) => fournisseurs.value.find(f => String(f.id) === String(id))?.nom ?? `#${id}`
 const lignesDe = (a) => (Array.isArray(a.lignes) ? a.lignes : [])
 const totalDe = (a) => calculerTotalAppro(lignesDe(a))
@@ -58,7 +62,7 @@ const liste = computed(() => {
   return appros.value
     .filter(a => !filtreStatut.value || a.statut === filtreStatut.value)
     .filter(a => !q || reference(a).toLowerCase().includes(q) || nomF(a.fournisseurId).toLowerCase().includes(q))
-    .sort((x, y) => Number(y.id) - Number(x.id))
+    .sort((x, y) => String(y.dateCommande ?? '').localeCompare(String(x.dateCommande ?? '')))
 })
 
 const classeStatut = (statut) =>

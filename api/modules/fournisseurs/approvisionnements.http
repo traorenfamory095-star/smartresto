@@ -1,10 +1,25 @@
 @url = http://127.0.0.1:3001
+@jeton = COLLEZ_UN_JETON_ADMIN
+@fournisseurId = COLLEZ_UN_OBJECTID_FOURNISSEUR
+@autreFournisseurId = COLLEZ_UN_OBJECTID_AUTRE_FOURNISSEUR
+@approvisionnementId = COLLEZ_UN_OBJECTID_APPROVISIONNEMENT
+@ingredientId = COLLEZ_UN_OBJECTID_INGREDIENT_DU_FOURNISSEUR
 
-### Fournisseurs
+### Liste des fournisseurs
 GET {{url}}/fournisseurs
+Authorization: Bearer {{jeton}}
 
-### Creer un fournisseur
+### Fournisseur par identifiant
+GET {{url}}/fournisseurs/{{fournisseurId}}
+Authorization: Bearer {{jeton}}
+
+### Identifiant valide mais fournisseur introuvable (404)
+GET {{url}}/fournisseurs/aaaaaaaaaaaaaaaaaaaaaaaa
+Authorization: Bearer {{jeton}}
+
+### Créer un fournisseur
 POST {{url}}/fournisseurs
+Authorization: Bearer {{jeton}}
 Content-Type: application/json
 
 {
@@ -16,39 +31,122 @@ Content-Type: application/json
   "adresse": "Goma"
 }
 
-### Fournisseur introuvable
-GET {{url}}/fournisseurs/aaaaaaaaaaaaaaaaaaaaaaaa
-
-### Approvisionnements
-GET {{url}}/approvisionnements
-
-### Ingrédients filtrés par fournisseur (remplacer les ObjectId)
-GET {{url}}/ingredients?fournisseurId=COLLE_UN_FOURNISSEUR_ID
-
-### Creer un approvisionnement (remplacer les ObjectId)
-POST {{url}}/approvisionnements
+### Catégorie invalide (400)
+POST {{url}}/fournisseurs
+Authorization: Bearer {{jeton}}
 Content-Type: application/json
 
 {
-  "fournisseurId": "COLLE_UN_FOURNISSEUR_ID",
+  "nom": "Producteur test",
+  "categorie": "Catégorie inconnue"
+}
+
+### Remplacer un fournisseur
+PUT {{url}}/fournisseurs/{{fournisseurId}}
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{
+  "nom": "Producteur mis à jour",
+  "categorie": "Légumes et fruits",
+  "contact": "Nouveau contact",
+  "telephone": "+243 000 000 001",
+  "email": "nouveau@example.com",
+  "adresse": "Goma"
+}
+
+### Modifier un champ fournisseur
+PATCH {{url}}/fournisseurs/{{fournisseurId}}
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{
+  "telephone": "+243 000 000 002"
+}
+
+### Supprimer un fournisseur sans approvisionnement (204)
+DELETE {{url}}/fournisseurs/{{autreFournisseurId}}
+Authorization: Bearer {{jeton}}
+
+### Liste des approvisionnements
+GET {{url}}/approvisionnements?_sort=dateCommande&_order=desc
+Authorization: Bearer {{jeton}}
+
+### Approvisionnements d'un fournisseur
+GET {{url}}/approvisionnements?fournisseurId={{fournisseurId}}&statut=commande
+Authorization: Bearer {{jeton}}
+
+### Approvisionnement par identifiant
+GET {{url}}/approvisionnements/{{approvisionnementId}}
+Authorization: Bearer {{jeton}}
+
+### Créer un approvisionnement
+POST {{url}}/approvisionnements
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{
+  "fournisseurId": "{{fournisseurId}}",
   "dateCommande": "2026-12-20",
+  "dateLivraisonPrevue": "2026-12-22",
   "lignes": [
     {
-      "ingredientId": "COLLE_UN_INGREDIENT_ID",
+      "ingredientId": "{{ingredientId}}",
       "quantite": 5,
       "prixUnitaire": 2.5
     }
   ]
 }
 
+### Modifier un approvisionnement
+PUT {{url}}/approvisionnements/{{approvisionnementId}}
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{
+  "dateCommande": "2026-12-20",
+  "dateLivraisonPrevue": "2026-12-23",
+  "lignes": [
+    {
+      "ingredientId": "{{ingredientId}}",
+      "quantite": 6,
+      "prixUnitaire": 2.5
+    }
+  ]
+}
+
+### Modifier la date prévue
+PATCH {{url}}/approvisionnements/{{approvisionnementId}}
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{
+  "dateLivraisonPrevue": "2026-12-24"
+}
+
+### Changer de fournisseur sans réaffecter les ingrédients (400 si incompatibles)
+PATCH {{url}}/approvisionnements/{{approvisionnementId}}
+Authorization: Bearer {{jeton}}
+Content-Type: application/json
+
+{
+  "fournisseurId": "{{autreFournisseurId}}"
+}
+
 ### Recevoir un approvisionnement
-PATCH {{url}}/approvisionnements/COLLE_UN_APPROVISIONNEMENT_ID/recevoir
+PATCH {{url}}/approvisionnements/{{approvisionnementId}}/recevoir
+Authorization: Bearer {{jeton}}
 Content-Type: application/json
 
 {}
 
-### Double reception (attendu 409)
-PATCH {{url}}/approvisionnements/COLLE_UN_APPROVISIONNEMENT_ID/recevoir
+### Double réception (409 attendu)
+PATCH {{url}}/approvisionnements/{{approvisionnementId}}/recevoir
+Authorization: Bearer {{jeton}}
 Content-Type: application/json
 
 {}
+
+### Supprimer une commande non reçue (204)
+DELETE {{url}}/approvisionnements/{{approvisionnementId}}
+Authorization: Bearer {{jeton}}

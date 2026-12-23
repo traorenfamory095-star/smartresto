@@ -107,13 +107,17 @@ async function soumettre() {
                 <h2 class="mt-1 text-lg font-semibold text-gray-900">Produits à commander</h2>
                 <p class="mt-1 text-sm text-gray-500">Ajoutez une ligne par ingrédient.</p>
               </div>
-              <button type="button" class="inline-flex items-center justify-center rounded-lg border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-700 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-500" @click="ajouterLigne">
+              <button type="button" :disabled="!form.fournisseurId || !ingredientsDispo.length" class="inline-flex items-center justify-center rounded-lg border border-orange-200 bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-700 transition hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:cursor-not-allowed disabled:opacity-50" @click="ajouterLigne">
                 <span aria-hidden="true" class="mr-2 text-lg leading-none">+</span>
                 Ajouter une ligne
               </button>
             </div>
 
-            <div v-if="form.lignes.length" class="space-y-4 p-5 sm:p-6">
+            <div v-if="form.fournisseurId && !ingredientsDispo.length" class="px-5 py-10 text-center sm:px-6">
+              <p class="font-medium text-gray-800">Aucun ingrédient disponible</p>
+              <p class="mt-1 text-sm text-gray-500">Ce fournisseur ne fournit aucun ingrédient enregistré.</p>
+            </div>
+            <div v-else-if="form.lignes.length" class="space-y-4 p-5 sm:p-6">
               <article v-for="(l, i) in form.lignes" :key="i" class="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
                 <div class="mb-3 flex items-center justify-between">
                   <h3 class="text-sm font-semibold text-gray-800">Article {{ String(i + 1).padStart(2, '0') }}</h3>
