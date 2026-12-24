@@ -1,18 +1,15 @@
-```vue
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 
 const route = useRoute()
 const router = useRouter()
 
-const { lire, modifier, supprimer } = useApi()
+const { lireIngredient, modifierIngredient, supprimerIngredient, listerFournisseurs } = useStock()
 const { succes, erreur } = useNotifier()
 
 const id = computed(() => String(route.params.id))
 
-useHead(() => ({
-  title: `Détail de l’ingrédient | SmartResto`,
-}))
+useHead({ title: 'Détail de l’ingrédient | SmartResto' })
 
 const {
   data: ingredient,
@@ -21,13 +18,12 @@ const {
   refresh,
 } = await useAsyncData(
   () => `stock-ingredient-${id.value}`,
-  () => lire(`/ingredients/${id.value}`),
+  () => lireIngredient(id.value),
 )
 
 const formulaire = reactive({
   nom: '',
   unite: 'kg',
-  stock: 0,
   seuilAlerte: 0,
   prixUnitaire: 0,
   fournisseurId: '',
@@ -43,7 +39,7 @@ const {
   error: erreurFournisseurs,
 } = await useAsyncData(
   'stock-detail-fournisseurs',
-  () => lire('/fournisseurs'),
+  listerFournisseurs,
   { default: () => [] },
 )
 
@@ -54,94 +50,32 @@ watch(
 
     formulaire.nom = valeur.nom ?? ''
     formulaire.unite = valeur.unite ?? 'kg'
-    formulaire.stock = Number(valeur.stock ?? 0)
     formulaire.seuilAlerte = Number(valeur.seuilAlerte ?? 0)
     formulaire.prixUnitaire = Number(valeur.prixUnitaire ?? 0)
-    formulaire.fournisseurId = valeur.fournisseurId != null
-      ? String(valeur.fournisseurId)
-      : ''
+    formulaire.fournisseurId = valeur.fournisseurId ?? ''
   },
   { immediate: true },
 )
 
 const estEnAlerte = computed(() =>
-  Number(formulaire.stock) <= Number(formulaire.seuilAlerte),
+  ingredient.value.stock <= ingredient.value.seuilAlerte,
 )
 
-const fournisseurSelectionne = computed(() =>
-  (fournisseurs.value ?? []).find(
-    (fournisseur) =>
-      String(fournisseur.id) === String(formulaire.fournisseurId),
-  ),
+const nomFournisseur = computed(() =>
+  (fournisseurs.value ?? []).find((f) => f.id === ingredient.value?.fournisseurId)?.nom,
 )
 
-const formulaireValide = computed(() =>
-  formulaire.nom.trim().length > 0 &&
-  Number.isFinite(Number(formulaire.stock)) &&
-  Number(formulaire.stock) >= 0 &&
-  Number.isFinite(Number(formulaire.seuilAlerte)) &&
-  Number(formulaire.seuilAlerte) >= 0 &&
-  Number.isFinite(Number(formulaire.prixUnitaire)) &&
-  Number(formulaire.prixUnitaire) >= 0,
-)
-
-function formaterNombre(valeur) {
-  return new Intl.NumberFormat('fr-FR', {
-    maximumFractionDigits: 2,
-  }).format(Number(valeur) || 0)
-}
-
-function valider() {
-  if (!formulaire.nom.trim()) {
-    return 'Le nom de l’ingrédient est obligatoire.'
-  }
-
-  if (!formulaire.unite) {
-    return 'Sélectionne une unité.'
-  }
-
-  if (
-    !Number.isFinite(Number(formulaire.stock)) ||
-    Number(formulaire.stock) < 0
-  ) {
-    return 'Le stock doit être positif ou nul.'
-  }
-
-  if (
-    !Number.isFinite(Number(formulaire.seuilAlerte)) ||
-    Number(formulaire.seuilAlerte) < 0
-  ) {
-    return 'Le seuil d’alerte doit être positif ou nul.'
-  }
-
-  if (
-    !Number.isFinite(Number(formulaire.prixUnitaire)) ||
-    Number(formulaire.prixUnitaire) < 0
-  ) {
-    return 'Le prix unitaire doit être positif ou nul.'
-  }
-
-  return ''
-}
+const unites = computed(() => unitesProposees(ingredient.value?.unite))
 
 async function enregistrer() {
-  erreurFormulaire.value = valider()
+  erreurFormulaire.value = validerIngredient(formulaire)
 
   if (erreurFormulaire.value || enregistrement.value) return
 
   enregistrement.value = true
 
   try {
-    await modifier(`/ingredients/${id.value}`, {
-      nom: formulaire.nom.trim(),
-      unite: formulaire.unite,
-      stock: Number(formulaire.stock),
-      seuilAlerte: Number(formulaire.seuilAlerte),
-      prixUnitaire: Number(formulaire.prixUnitaire),
-      fournisseurId: formulaire.fournisseurId
-        ? Number(formulaire.fournisseurId)
-        : null,
-    })
+    await modifierIngredient(id.value, formulaire)
 
     succes('Ingrédient mis à jour avec succès.')
     await refresh()
@@ -152,24 +86,13 @@ async function enregistrer() {
   }
 }
 
-async function supprimerIngredient() {
+async function confirmerSuppression() {
   if (suppression.value) return
 
   suppression.value = true
 
   try {
-    const mouvements = await lire('/mouvementsStock', {
-      ingredientId: id.value,
-    })
-
-    if (mouvements.length > 0) {
-      erreur(
-        'Impossible de supprimer cet ingrédient : il possède déjà un historique de mouvements.',
-      )
-      return
-    }
-
-    await supprimer(`/ingredients/${id.value}`)
+    await supprimerIngredient(id.value)
 
     succes('Ingrédient supprimé avec succès.')
     await router.push('/stock')
@@ -238,7 +161,7 @@ async function supprimerIngredient() {
               {{ ingredient.nom }}
             </h2>
             <p class="mt-2 text-sm text-mut">
-              {{ fournisseurSelectionne?.nom ?? 'Aucun fournisseur associé' }}
+              {{ nomFournisseur ?? 'Fournisseur non trouvé' }}
             </p>
           </div>
 
@@ -256,9 +179,9 @@ async function supprimerIngredient() {
           <div class="rounded-xl bg-soft p-4">
             <p class="text-sm text-mut">Stock disponible</p>
             <p class="mt-2 text-xl font-bold text-head">
-              {{ formaterNombre(formulaire.stock) }}
+              {{ formaterQuantite(ingredient.stock) }}
               <span class="text-sm font-medium text-mut">
-                {{ formulaire.unite }}
+                {{ ingredient.unite }}
               </span>
             </p>
           </div>
@@ -266,9 +189,9 @@ async function supprimerIngredient() {
           <div class="rounded-xl bg-soft p-4">
             <p class="text-sm text-mut">Seuil d’alerte</p>
             <p class="mt-2 text-xl font-bold text-head">
-              {{ formaterNombre(formulaire.seuilAlerte) }}
+              {{ formaterQuantite(ingredient.seuilAlerte) }}
               <span class="text-sm font-medium text-mut">
-                {{ formulaire.unite }}
+                {{ ingredient.unite }}
               </span>
             </p>
           </div>
@@ -276,9 +199,24 @@ async function supprimerIngredient() {
           <div class="rounded-xl bg-soft p-4">
             <p class="text-sm text-mut">Prix unitaire</p>
             <p class="mt-2 text-xl font-bold text-head">
-              {{ formaterNombre(formulaire.prixUnitaire) }}
+              {{ formaterPrix(ingredient.prixUnitaire) }}
             </p>
           </div>
+        </div>
+
+        <div class="mt-5 flex flex-wrap gap-3">
+          <NuxtLink
+            :to="`/stock/mouvement?ingredientId=${ingredient.id}`"
+            class="rounded-xl bg-degrade px-4 py-2.5 text-sm font-semibold text-on-pri transition-opacity hover:opacity-90"
+          >
+            Enregistrer un mouvement
+          </NuxtLink>
+          <NuxtLink
+            :to="`/stock/mouvements?ingredientId=${ingredient.id}`"
+            class="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-pri hover:text-pri"
+          >
+            Voir l’historique
+          </NuxtLink>
         </div>
       </section>
 
@@ -289,7 +227,7 @@ async function supprimerIngredient() {
             Modifier l’ingrédient
           </h2>
           <p class="mt-1 text-sm text-mut">
-            Les changements seront enregistrés dans l’inventaire.
+            Pour changer la quantité en stock, enregistrez un mouvement.
           </p>
         </div>
 
@@ -302,7 +240,8 @@ async function supprimerIngredient() {
               id="nom"
               v-model="formulaire.nom"
               required
-              maxlength="100"
+              minlength="2"
+              maxlength="80"
               class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
             />
           </div>
@@ -318,31 +257,25 @@ async function supprimerIngredient() {
                 required
                 class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
               >
-                <option value="kg">Kilogramme (kg)</option>
-                <option value="g">Gramme (g)</option>
-                <option value="L">Litre (L)</option>
-                <option value="mL">Millilitre (mL)</option>
-                <option value="pièce">Pièce</option>
-                <option value="sachet">Sachet</option>
-                <option value="paquet">Paquet</option>
-                <option value="bouteille">Bouteille</option>
+                <option v-for="u in unites" :key="u.valeur" :value="u.valeur">{{ u.libelle }}</option>
               </select>
             </div>
 
             <div>
               <label for="fournisseur" class="mb-2 block text-sm font-medium text-ink">
-                Fournisseur
+                Fournisseur *
               </label>
               <select
                 id="fournisseur"
                 v-model="formulaire.fournisseurId"
+                required
                 class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
               >
-                <option value="">Aucun fournisseur</option>
+                <option value="" disabled>Choisir un fournisseur</option>
                 <option
                   v-for="fournisseur in fournisseurs"
                   :key="fournisseur.id"
-                  :value="String(fournisseur.id)"
+                  :value="fournisseur.id"
                 >
                   {{ fournisseur.nom }}
                 </option>
@@ -353,25 +286,7 @@ async function supprimerIngredient() {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <div>
-              <label for="stock" class="mb-2 block text-sm font-medium text-ink">
-                Stock *
-              </label>
-              <input
-                id="stock"
-                v-model.number="formulaire.stock"
-                type="number"
-                min="0"
-                step="any"
-                required
-                class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
-              />
-              <p class="mt-1 text-xs text-mut">
-                Pour une traçabilité complète, privilégie la page Mouvement de stock pour changer la quantité.
-              </p>
-            </div>
-
+          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
               <label for="seuil" class="mb-2 block text-sm font-medium text-ink">
                 Seuil d’alerte *
@@ -389,7 +304,7 @@ async function supprimerIngredient() {
 
             <div>
               <label for="prix" class="mb-2 block text-sm font-medium text-ink">
-                Prix unitaire *
+                Prix unitaire ($) *
               </label>
               <input
                 id="prix"
@@ -422,7 +337,7 @@ async function supprimerIngredient() {
 
             <button
               type="submit"
-              :disabled="enregistrement || !formulaireValide"
+              :disabled="enregistrement"
               class="rounded-xl bg-degrade px-5 py-3 font-semibold text-on-pri transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {{ enregistrement ? 'Enregistrement...' : 'Enregistrer les modifications' }}
@@ -463,7 +378,7 @@ async function supprimerIngredient() {
               type="button"
               :disabled="suppression"
               class="rounded-xl bg-err px-4 py-2.5 font-semibold text-white disabled:opacity-50"
-              @click="supprimerIngredient"
+              @click="confirmerSuppression"
             >
               {{ suppression ? 'Suppression...' : 'Confirmer la suppression' }}
             </button>
@@ -473,4 +388,3 @@ async function supprimerIngredient() {
     </template>
   </main>
 </template>
-```

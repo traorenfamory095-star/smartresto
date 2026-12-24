@@ -1,11 +1,10 @@
-```vue
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 
 useHead({ title: 'Nouvel ingrédient | SmartResto' })
 
 const router = useRouter()
-const { lire, creer } = useApi()
+const { creerIngredient, listerFournisseurs } = useStock()
 const { succes, erreur } = useNotifier()
 
 const formulaire = reactive({
@@ -27,70 +26,19 @@ const {
   refresh: rechargerFournisseurs,
 } = await useAsyncData(
   'stock-nouveau-fournisseurs',
-  () => lire('/fournisseurs'),
+  listerFournisseurs,
   { default: () => [] },
 )
 
-const formulaireValide = computed(() =>
-  formulaire.nom.trim().length > 0 &&
-  Number(formulaire.stock) >= 0 &&
-  Number(formulaire.seuilAlerte) >= 0 &&
-  Number(formulaire.prixUnitaire) >= 0,
-)
-
-function valider() {
-  if (!formulaire.nom.trim()) {
-    return 'Le nom de l’ingrédient est obligatoire.'
-  }
-
-  if (!formulaire.unite) {
-    return 'Sélectionne une unité.'
-  }
-
-  if (
-    !Number.isFinite(Number(formulaire.stock)) ||
-    Number(formulaire.stock) < 0
-  ) {
-    return 'Le stock initial doit être positif ou nul.'
-  }
-
-  if (
-    !Number.isFinite(Number(formulaire.seuilAlerte)) ||
-    Number(formulaire.seuilAlerte) < 0
-  ) {
-    return 'Le seuil d’alerte doit être positif ou nul.'
-  }
-
-  if (
-    !Number.isFinite(Number(formulaire.prixUnitaire)) ||
-    Number(formulaire.prixUnitaire) < 0
-  ) {
-    return 'Le prix unitaire doit être positif ou nul.'
-  }
-
-  return ''
-}
-
 async function enregistrer() {
-  erreurFormulaire.value = valider()
+  erreurFormulaire.value = validerIngredient(formulaire, { avecStock: true })
 
   if (erreurFormulaire.value || enregistrement.value) return
 
   enregistrement.value = true
 
   try {
-    const donnees = {
-      nom: formulaire.nom.trim(),
-      unite: formulaire.unite,
-      stock: Number(formulaire.stock),
-      seuilAlerte: Number(formulaire.seuilAlerte),
-      prixUnitaire: Number(formulaire.prixUnitaire),
-      fournisseurId: formulaire.fournisseurId
-        ? Number(formulaire.fournisseurId)
-        : null,
-    }
-
-    await creer('/ingredients', donnees)
+    await creerIngredient(formulaire)
 
     succes('Ingrédient créé avec succès.')
     await router.push('/stock')
@@ -165,7 +113,8 @@ async function enregistrer() {
             v-model="formulaire.nom"
             type="text"
             required
-            maxlength="100"
+            minlength="2"
+            maxlength="80"
             placeholder="Ex. : Riz, tomates, farine..."
             class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none placeholder:text-mut/70 focus:border-pri focus:ring-2 focus:ring-pri/20"
           />
@@ -182,31 +131,25 @@ async function enregistrer() {
               required
               class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
             >
-              <option value="kg">Kilogramme (kg)</option>
-              <option value="g">Gramme (g)</option>
-              <option value="L">Litre (L)</option>
-              <option value="mL">Millilitre (mL)</option>
-              <option value="pièce">Pièce</option>
-              <option value="sachet">Sachet</option>
-              <option value="paquet">Paquet</option>
-              <option value="bouteille">Bouteille</option>
+              <option v-for="u in UNITES_STOCK" :key="u.valeur" :value="u.valeur">{{ u.libelle }}</option>
             </select>
           </div>
 
           <div>
             <label for="fournisseur" class="mb-2 block text-sm font-medium text-ink">
-              Fournisseur
+              Fournisseur *
             </label>
             <select
               id="fournisseur"
               v-model="formulaire.fournisseurId"
+              required
               class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
             >
-              <option value="">Aucun fournisseur</option>
+              <option value="" disabled>Choisir un fournisseur</option>
               <option
                 v-for="fournisseur in fournisseurs"
                 :key="fournisseur.id"
-                :value="String(fournisseur.id)"
+                :value="fournisseur.id"
               >
                 {{ fournisseur.nom }}
               </option>
@@ -251,7 +194,7 @@ async function enregistrer() {
 
         <div>
           <label for="prix" class="mb-2 block text-sm font-medium text-ink">
-            Prix unitaire *
+            Prix unitaire ($) *
           </label>
           <input
             id="prix"
@@ -262,9 +205,6 @@ async function enregistrer() {
             required
             class="w-full rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none focus:border-pri focus:ring-2 focus:ring-pri/20"
           />
-          <p class="mt-1 text-xs text-mut">
-            Devise selon la convention utilisée dans votre projet.
-          </p>
         </div>
 
         <div
@@ -285,7 +225,7 @@ async function enregistrer() {
 
           <button
             type="submit"
-            :disabled="enregistrement || !formulaireValide"
+            :disabled="enregistrement"
             class="rounded-xl bg-degrade px-5 py-3 font-semibold text-on-pri transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {{ enregistrement ? 'Enregistrement...' : 'Créer l’ingrédient' }}
@@ -295,4 +235,3 @@ async function enregistrer() {
     </section>
   </main>
 </template>
-```
