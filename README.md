@@ -108,11 +108,12 @@ Chaque fichier `api/modules/<module>/routes.js` est **chargé automatiquement** 
 
 | Module | État | Routes |
 |---|---|---|
-| `commandes` (Traoré) | Migré | `/commandes`, `/commandes/:id/statut`, `/lignesCommande` |
+| `commandes` (Traoré) | Migré | `/commandes`, `/commandes/serveurs`, `/commandes/:id/statut`, `/lignesCommande` |
+| `demandes` (Traoré) | Migré | `/demandes` (commandes envoyées par les clients depuis le site) |
 | `stock` (Julien) | Migré | `/ingredients`, `/ingredients/alertes`, `/mouvementsStock` |
 | `tables` (Théophile) | Migré | `/tables`, `/tables/disponibles`, `/reservations` |
 | `fournisseurs` (Sammy) | Migré | `/fournisseurs`, `/approvisionnements` |
-| Plats, catégories, employés et connexion, factures et paiements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
+| Plats, catégories, employés et connexion, factures et paiements | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
 
 Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichent une erreur. C'est normal.
 
@@ -134,6 +135,19 @@ Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichen
 - **Les erreurs** ont toujours la forme `{ "message": "...", "details": { ... } }`. `useApi()` affiche le `message` des refus 4xx.
 - **Les listes** acceptent les paramètres de JSON Server : `?champ=valeur`, `_sort`, `_order` (`asc` ou `desc`), `_limit`, `_page` et `q` (recherche). Avec `_limit` ou `_page`, le total est dans l'en-tête `X-Total-Count`. Un filtre non prévu par le module renvoie 400.
 - **Les prix, statuts et dates** de création sont décidés par l'API : ne les envoie pas (exemple : `POST /commandes` sans `prixUnitaire`).
+
+## Demandes des clients
+
+Le client n'a ni compte, ni table : depuis le site public, il envoie une **demande**. Un serveur la prend en charge sur la page des commandes, choisit la table, et elle devient une vraie commande.
+
+| Méthode | Chemin | Rôle requis | Ce qu'elle fait |
+|---|---|---|---|
+| POST | `/demandes` | aucun | Crée, toujours `en_attente` ; `statut` et `prixUnitaire` sont refusés (400) ; 409 si un plat n'est plus disponible |
+| GET | `/demandes` | serveur, gerant, admin | Liste ; filtre `statut` ; tri `creeLe` ; recherche `q` sur le nom et le téléphone |
+| GET | `/demandes/:id` | serveur, gerant, admin | Une demande, ou 404 |
+| PATCH | `/demandes/:id` | serveur, gerant, admin | `traitee` (avec `commandeId`) ou `refusee` ; 409 si elle est déjà close |
+
+`GET /commandes/serveurs` (employé connecté) renvoie seulement l'`id` et le `nom` des employés qui ont pris des commandes : les serveurs et caissiers voient les noms dans la liste sans avoir accès à `/employes`. Toutes les requêtes sont dans `api/modules/demandes/demandes.http`.
 
 ## Tables et réservations
 

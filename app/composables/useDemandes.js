@@ -4,14 +4,14 @@
 // « demande ». Un membre du personnel la prend en charge, choisit la table, et elle devient
 // une vraie commande (voir prendreEnChargeDemande).
 //
-// Forme d'une demande (db/demandes.json) :
+// Forme d'une demande (api/modules/demandes/modele.js) :
 //   { id, nomClient, telephone, nbCouverts, note, creeLe, statut, lignes: [{ platId, quantite, prixUnitaire, remarque }] }
 //   statut : 'en_attente' -> 'traitee' (avec commandeId) ou 'refusee'
 //
 // Les fonctions pures reçoivent `api` = { lire, creer, modifier } pour être testées sans réseau.
-import { creerCommandeAvecLignes, estOuverte, maintenantLocal } from './useCommandes.js'
+import { creerCommandeAvecLignes, estOuverte } from './useCommandes.js'
 
-// --- Validation côté client (le serveur JSON n'en fait aucune) ---
+// --- Validation côté client : des messages clairs avant l'envoi. L'API vérifie tout de nouveau. ---
 export function problemesDemande({ nomClient = '', telephone = '', nbCouverts = 1, lignes = [] } = {}) {
   const problemes = []
   if (String(nomClient).trim().length < 2) problemes.push('Indiquez votre nom.')
@@ -22,18 +22,16 @@ export function problemesDemande({ nomClient = '', telephone = '', nbCouverts = 
   return problemes
 }
 
-export function construireDemande(saisie, maintenant = maintenantLocal()) {
+// Ni prix, ni statut, ni date : c'est l'API qui les décide (et elle refuse ces champs).
+export function construireDemande(saisie) {
   return {
     nomClient: String(saisie.nomClient).trim(),
     telephone: String(saisie.telephone).trim(),
     nbCouverts: Number(saisie.nbCouverts),
     note: String(saisie.note ?? '').trim().slice(0, 200),
-    creeLe: maintenant,
-    statut: 'en_attente',
     lignes: saisie.lignes.map((l) => ({
-      platId: l.platId,
-      quantite: l.quantite,
-      prixUnitaire: l.prixUnitaire,
+      platId: String(l.platId),
+      quantite: Number(l.quantite),
       remarque: l.remarque ?? '',
     })),
   }
