@@ -73,8 +73,8 @@ async function executer(action, messageSucces) {
 
   try {
     try {
-      await action()
-      notifier.succes(messageSucces)
+      const resultat = await action()
+      notifier.succes(typeof messageSucces === 'function' ? messageSucces(resultat) : messageSucces)
     } catch (erreur) {
       notifier.erreur(erreur)
     }
@@ -89,7 +89,10 @@ async function executer(action, messageSucces) {
 }
 
 function mettreAJourLigne(id, statut) {
-  const libelle = statut === 'prete' ? 'Ligne marquée prête.' : 'Préparation de la ligne démarrée.'
+  const libelle = ({ commande }) => {
+    if (commande) return 'Dernière ligne prête : la commande passe dans « Prêtes ».'
+    return statut === 'prete' ? 'Ligne marquée prête.' : 'Préparation de la ligne démarrée.'
+  }
   return executer(() => changerStatutLigne(id, statut), libelle)
 }
 

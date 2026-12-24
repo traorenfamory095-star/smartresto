@@ -33,8 +33,7 @@ function tempsEcoule(date, maintenant) {
 }
 
 function numeroTable(ticket) {
-  const numero = ticket.table?.numero ?? ticket.tableId
-  return `T${String(numero ?? '?').padStart(2, '0')}`
+  return `T${String(ticket.table?.numero ?? '?').padStart(2, '0')}`
 }
 </script>
 
@@ -73,7 +72,7 @@ function numeroTable(ticket) {
       >
         <div class="min-w-0 flex-1">
           <h3 class="font-medium text-white">
-            {{ ligne.quantite }} × {{ ligne.plat?.nom ?? `Plat #${ligne.platId} introuvable` }}
+            {{ ligne.quantite }} × {{ ligne.plat?.nom ?? 'Plat introuvable' }}
           </h3>
           <p class="mt-1 text-xs text-[#737373]">
             {{ ligne.statutCuisine === 'prete' ? 'Prête' : ligne.statutCuisine === 'en_preparation' ? 'En cours' : 'À préparer' }}

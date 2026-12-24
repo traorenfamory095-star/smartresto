@@ -5,11 +5,6 @@ const TRANSITIONS_LIGNE = {
   en_preparation: 'prete',
 }
 
-function identifiantValide(valeur) {
-  const id = Number(valeur)
-  return Number.isSafeInteger(id) && id > 0
-}
-
 export function transitionLigneCuisineValide(de, vers) {
   return Object.hasOwn(TRANSITIONS_LIGNE, de) && TRANSITIONS_LIGNE[de] === vers
 }
@@ -50,70 +45,15 @@ export function assemblerTicketsCuisine({ commandes = [], lignes = [], plats = [
     .sort((a, b) => String(a.creeLe ?? '').localeCompare(String(b.creeLe ?? '')))
 }
 
+// Les règles (transitions, lignes prêtes, rôles) sont vérifiées par l'API : ses refus arrivent
+// avec un message lisible, affiché tel quel par la page.
 export function useCuisine() {
   const { lire, modifier } = useApi()
 
-  async function chargerTickets() {
-    const [commandes, lignes, plats, tables] = await Promise.all([
-      lire('/commandes'),
-      lire('/lignesCommande'),
-      lire('/plats'),
-      lire('/tables'),
-    ])
-
-    if (![commandes, lignes, plats, tables].every(Array.isArray)) {
-      throw new Error('Les données reçues pour les tickets sont invalides.')
-    }
-
-    return assemblerTicketsCuisine({ commandes, lignes, plats, tables })
+  return {
+    chargerTickets: () => lire('/cuisine/file', { avecPretes: true }),
+    // Renvoie { ligne, commande } : `commande` est remplie quand cette ligne était la dernière à préparer.
+    changerStatutLigne: (id, statutCuisine) => modifier(`/cuisine/lignes/${id}`, { statutCuisine }),
+    changerStatutCommande: (id, statut) => modifier(`/cuisine/commandes/${id}`, { statut }),
   }
-
-  async function changerStatutLigne(id, nouveauStatut) {
-    if (!identifiantValide(id)) throw new Error('Identifiant de ligne invalide.')
-    if (!['en_preparation', 'prete'].includes(nouveauStatut)) {
-      throw new Error('Ce statut de préparation n’est pas autorisé.')
-    }
-
-    const ligne = await lire(`/lignesCommande/${Number(id)}`)
-    if (!identifiantValide(ligne.commandeId)) {
-      throw new Error('Cette ligne ne référence pas une commande valide.')
-    }
-    const commande = await lire(`/commandes/${Number(ligne.commandeId)}`)
-    if (commande.statut !== 'en_preparation') {
-      throw new Error('Démarrez la préparation de la commande avant de modifier ses lignes.')
-    }
-
-    if (!transitionLigneCuisineValide(ligne.statutCuisine, nouveauStatut)) {
-      throw new Error('Cette ligne a déjà changé d’état ou la transition demandée est invalide.')
-    }
-
-    return modifier(`/lignesCommande/${Number(id)}`, { statutCuisine: nouveauStatut })
-  }
-
-  async function changerStatutCommande(id, nouveauStatut) {
-    if (!identifiantValide(id)) throw new Error('Identifiant de commande invalide.')
-    if (!['en_preparation', 'prete'].includes(nouveauStatut)) {
-      throw new Error('Ce statut de commande n’est pas autorisé depuis la Cuisine.')
-    }
-
-    const commande = await lire(`/commandes/${Number(id)}`)
-    const transitionAutorisee =
-      (commande.statut === 'en_attente' && nouveauStatut === 'en_preparation') ||
-      (commande.statut === 'en_preparation' && nouveauStatut === 'prete')
-
-    if (!transitionAutorisee) {
-      throw new Error('Cette commande a déjà changé d’état ou la transition demandée est invalide.')
-    }
-
-    if (nouveauStatut === 'prete') {
-      const lignes = await lire('/lignesCommande', { commandeId: Number(id) })
-      if (!toutesLignesCuisinePretes(lignes)) {
-        throw new Error('Toutes les lignes doivent être prêtes avant de terminer le ticket.')
-      }
-    }
-
-    return modifier(`/commandes/${Number(id)}`, { statut: nouveauStatut })
-  }
-
-  return { chargerTickets, changerStatutLigne, changerStatutCommande }
 }
