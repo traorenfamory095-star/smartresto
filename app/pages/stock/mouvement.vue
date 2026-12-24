@@ -1,4 +1,3 @@
-```vue
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 
@@ -7,7 +6,7 @@ useHead({ title: 'Mouvement de stock | SmartResto' })
 const route = useRoute()
 const router = useRouter()
 
-const { lire, creer, modifier, supprimer } = useApi()
+const { listerIngredients, lireIngredient, creerMouvement } = useStock()
 const { succes, erreur } = useNotifier()
 
 const {
@@ -17,7 +16,7 @@ const {
   refresh,
 } = await useAsyncData(
   'stock-mouvement-ingredients',
-  () => lire('/ingredients'),
+  listerIngredients,
   { default: () => [] },
 )
 
@@ -42,34 +41,23 @@ const stockActuel = computed(() =>
   Number(ingredientSelectionne.value?.stock ?? 0),
 )
 
-const quantiteSaisie = computed(() => Number(formulaire.quantite))
-
-const stockApres = computed(() => {
-  if (!ingredientSelectionne.value || formulaire.quantite === '') {
-    return stockActuel.value
-  }
-
-  if (formulaire.type === 'entree') {
-    return stockActuel.value + quantiteSaisie.value
-  }
-
-  if (formulaire.type === 'sortie') {
-    return stockActuel.value - quantiteSaisie.value
-  }
-
-  // Pour un ajustement, la quantité saisie représente
-  // le nouveau stock réellement compté.
-  return quantiteSaisie.value
+// Écart que le mouvement appliquera au stock.
+const differenceStock = computed(() => {
+  if (!ingredientSelectionne.value || formulaire.quantite === '') return 0
+  return variationMouvement({
+    type: formulaire.type,
+    quantite: quantiteMouvement(formulaire.type, formulaire.quantite, stockActuel.value),
+  })
 })
 
-const differenceStock = computed(() => stockApres.value - stockActuel.value)
+const stockApres = computed(() => stockActuel.value + differenceStock.value)
 
 const variationLibelle = computed(() => {
   if (differenceStock.value > 0) {
-    return `+${formaterNombre(differenceStock.value)}`
+    return `+${formaterQuantite(differenceStock.value)}`
   }
 
-  return formaterNombre(differenceStock.value)
+  return formaterQuantite(differenceStock.value)
 })
 
 watch(
@@ -82,20 +70,6 @@ watch(
   { immediate: true },
 )
 
-function formaterNombre(valeur) {
-  return new Intl.NumberFormat('fr-FR', {
-    maximumFractionDigits: 2,
-  }).format(Number(valeur) || 0)
-}
-
-function formaterType(type) {
-  return {
-    entree: 'Entrée',
-    sortie: 'Sortie',
-    ajustement: 'Ajustement',
-  }[type] ?? type
-}
-
 function reinitialiser() {
   formulaire.type = 'entree'
   formulaire.quantite = ''
@@ -103,93 +77,41 @@ function reinitialiser() {
   erreurFormulaire.value = ''
 }
 
-function validerFormulaire() {
-  if (!ingredientSelectionne.value) {
-    return 'Sélectionne un ingrédient.'
-  }
-
-  if (
-    formulaire.quantite === '' ||
-    !Number.isFinite(quantiteSaisie.value) ||
-    quantiteSaisie.value < 0
-  ) {
-    return 'Saisis une quantité valide et positive ou nulle pour un ajustement.'
-  }
-
-  if (formulaire.type !== 'ajustement' && quantiteSaisie.value <= 0) {
-    return 'La quantité doit être supérieure à zéro.'
-  }
-
-  if (stockApres.value < 0) {
-    return 'Stock insuffisant : la sortie dépasse la quantité disponible.'
-  }
-
-  if (
-    formulaire.type === 'ajustement' &&
-    differenceStock.value === 0
-  ) {
-    return 'Le stock compté est identique au stock actuel.'
-  }
-
-  if (!formulaire.motif.trim()) {
-    return 'Indique le motif du mouvement.'
-  }
-
-  return ''
-}
-
 async function enregistrerMouvement() {
-  erreurFormulaire.value = validerFormulaire()
+  if (enregistrement.value) return
 
-  if (erreurFormulaire.value || enregistrement.value) return
-
-  const ingredient = ingredientSelectionne.value
-  const ancienStock = Number(ingredient.stock)
-  const nouveauStock = stockApres.value
-
-  const quantiteMouvement =
-    formulaire.type === 'ajustement'
-      ? Math.abs(nouveauStock - ancienStock)
-      : quantiteSaisie.value
-
-  const mouvement = {
-    ingredientId: ingredient.id,
-    type: formulaire.type,
-    quantite: quantiteMouvement,
-    date: new Date().toISOString(),
-    motif: formulaire.motif.trim(),
-  }
+  erreurFormulaire.value = validerMouvement(formulaire, stockActuel.value)
+  if (erreurFormulaire.value) return
 
   enregistrement.value = true
 
-  let mouvementCree = null
-
   try {
-    mouvementCree = await creer('/mouvementsStock', mouvement)
+    let stock = stockActuel.value
 
-    try {
-      await modifier(`/ingredients/${ingredient.id}`, {
-        stock: nouveauStock,
-      })
-    } catch (e) {
-      if (mouvementCree?.id !== undefined) {
-        try {
-          await supprimer(`/mouvementsStock/${mouvementCree.id}`)
-        } catch {
-          erreur(
-            "La mise à jour du stock a échoué et l'annulation du mouvement aussi. Vérifie les données avant de réessayer.",
-          )
-          return
-        }
+    // Un ajustement est un écart : on le calcule sur le stock du moment,
+    // qui a pu changer depuis l'ouverture de la page.
+    if (formulaire.type === 'ajustement') {
+      stock = (await lireIngredient(formulaire.ingredientId)).stock
+      erreurFormulaire.value = validerMouvement(formulaire, stock)
+      if (erreurFormulaire.value) {
+        await refresh()
+        return
       }
-
-      throw e
     }
+
+    await creerMouvement({
+      ingredientId: formulaire.ingredientId,
+      type: formulaire.type,
+      quantite: quantiteMouvement(formulaire.type, formulaire.quantite, stock),
+      motif: formulaire.motif.trim(),
+    })
 
     succes('Mouvement de stock enregistré avec succès.')
     await router.push('/stock/mouvements')
   } catch (e) {
     erreur(e)
+    // Refus « Stock insuffisant » : on affiche le stock à jour.
+    if (e.statut === 409) await refresh()
   } finally {
     enregistrement.value = false
   }
@@ -257,7 +179,7 @@ async function enregistrerMouvement() {
               </h2>
               <p class="mt-1 text-sm text-mut">
                 Seuil d’alerte :
-                {{ formaterNombre(ingredientSelectionne.seuilAlerte) }}
+                {{ formaterQuantite(ingredientSelectionne.seuilAlerte) }}
                 {{ ingredientSelectionne.unite }}
               </p>
             </div>
@@ -277,7 +199,7 @@ async function enregistrerMouvement() {
           <div class="mt-5 rounded-xl bg-soft p-4">
             <p class="text-sm text-mut">Stock disponible</p>
             <p class="mt-1 text-2xl font-bold text-head">
-              {{ formaterNombre(stockActuel) }}
+              {{ formaterQuantite(stockActuel) }}
               <span class="text-sm font-medium text-mut">
                 {{ ingredientSelectionne.unite }}
               </span>
@@ -286,7 +208,7 @@ async function enregistrerMouvement() {
         </template>
 
         <p v-else class="mt-3 text-sm text-mut">
-          Choisis un ingrédient dans le formulaire pour afficher son stock.
+          Choisissez un ingrédient dans le formulaire pour afficher son stock.
         </p>
       </section>
 
@@ -322,7 +244,7 @@ async function enregistrerMouvement() {
                 :key="ingredient.id"
                 :value="String(ingredient.id)"
               >
-                {{ ingredient.nom }} — {{ formaterNombre(ingredient.stock) }}
+                {{ ingredient.nom }} — {{ formaterQuantite(ingredient.stock) }}
                 {{ ingredient.unite }}
               </option>
             </select>
@@ -353,7 +275,7 @@ async function enregistrerMouvement() {
               v-model="formulaire.quantite"
               type="number"
               min="0"
-              :step="1"
+              step="any"
               required
               inputmode="decimal"
               :placeholder="formulaire.type === 'ajustement'
@@ -363,7 +285,7 @@ async function enregistrerMouvement() {
             />
             <p class="mt-2 text-xs text-mut">
               <template v-if="formulaire.type === 'ajustement'">
-                Saisis le stock total constaté après comptage, et non la différence.
+                Saisissez le stock total constaté après comptage, et non la différence.
               </template>
               <template v-else>
                 La quantité doit être supérieure à zéro.
@@ -379,7 +301,7 @@ async function enregistrerMouvement() {
               v-model="formulaire.motif"
               required
               rows="3"
-              maxlength="500"
+              maxlength="200"
               placeholder="Ex. : livraison fournisseur, préparation des repas, perte constatée..."
               class="w-full resize-y rounded-xl border border-line bg-bg px-4 py-3 text-ink outline-none placeholder:text-mut/70 focus:border-pri focus:ring-2 focus:ring-pri/20"
             />
@@ -396,7 +318,7 @@ async function enregistrerMouvement() {
             <div>
               <p class="text-xs text-mut">Stock actuel</p>
               <p class="mt-1 text-lg font-bold text-head">
-                {{ formaterNombre(stockActuel) }}
+                {{ formaterQuantite(stockActuel) }}
               </p>
             </div>
 
@@ -424,7 +346,7 @@ async function enregistrerMouvement() {
               >
                 {{ formulaire.quantite === ''
                   ? '—'
-                  : formaterNombre(stockApres) }}
+                  : formaterQuantite(stockApres) }}
               </p>
             </div>
           </div>
@@ -469,4 +391,3 @@ async function enregistrerMouvement() {
     </template>
   </main>
 </template>
-```
