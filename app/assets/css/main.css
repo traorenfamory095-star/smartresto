@@ -7,48 +7,13 @@
  *           line (bordures) | ok, err | bg-degrade + text-on-pri (bouton orange)
  */
 
-/* 1. Les valeurs réelles, claires par défaut (version claire déduite de la maquette) */
+/*
+ * 1. Les valeurs réelles : celles de la maquette, sombres pour tout le monde.
+ * Le menu, l'en-tête et beaucoup de pages ont des fonds noirs fixes : suivre le thème
+ * clair de l'ordinateur donnait du texte noir sur fond noir.
+ */
 :root {
-  --bg: #FAFAFA;
-  --card: #FFFFFF;
-  --ink: #0A0A0A;
-  --mut: #525252;
-  --head: #0A0A0A;
-  --pri: #F97316;
-  --on-pri: #0A0A0A;
-  --pri-a: #FF8A00;
-  --pri-b: #F15A00;
-  --cy: #EA580C;
-  --acc: #C2410C;
-  --line: rgb(0 0 0 / 0.12);
-  --soft: #F1F1F1;
-  --ok: #15803D;
-  --err: #B91C1C;
-}
-
-/* 2. Les valeurs sombres (celles de la maquette), si le téléphone est en mode sombre */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0A0A0A;
-    --card: #141414;
-    --ink: #FFFFFF;
-    --mut: #A3A3A3;
-    --head: #FFFFFF;
-    --pri: #F97316;
-    --on-pri: #0A0A0A;
-    --pri-a: #FF8A00;
-    --pri-b: #F15A00;
-    --cy: #FFA64D;
-    --acc: #F97316;
-    --line: rgb(255 255 255 / 0.13);
-    --soft: #111111;
-    --ok: #22C55E;
-    --err: #EF4444;
-  }
-}
-
-/* 3. Mode sombre forcé (utile pour un futur bouton) */
-:root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0A0A0A;
   --card: #141414;
   --ink: #FFFFFF;
@@ -66,7 +31,29 @@
   --err: #EF4444;
 }
 
-/* 4. On branche ces variables sur Tailwind */
+/* 2. Les valeurs claires, seulement pour l'impression (factures, rapports) */
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #FAFAFA;
+    --card: #FFFFFF;
+    --ink: #0A0A0A;
+    --mut: #525252;
+    --head: #0A0A0A;
+    --pri: #F97316;
+    --on-pri: #0A0A0A;
+    --pri-a: #FF8A00;
+    --pri-b: #F15A00;
+    --cy: #EA580C;
+    --acc: #C2410C;
+    --line: rgb(0 0 0 / 0.12);
+    --soft: #F1F1F1;
+    --ok: #15803D;
+    --err: #B91C1C;
+  }
+}
+
+/* 3. On branche ces variables sur Tailwind */
 /* Tailwind CSS v4 at-rule (not an unknown CSS rule). */
 /* stylelint-disable-next-line at-rule-no-unknown */
 @theme inline {

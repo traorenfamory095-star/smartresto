@@ -72,7 +72,7 @@ async function soumettre() {
         <span aria-hidden="true">←</span> Retour aux approvisionnements
       </NuxtLink>
       <p class="mt-5 text-sm font-semibold uppercase tracking-wide text-orange-600">Gestion des achats</p>
-      <h1 class="mt-1 text-3xl font-bold text-gray-900">Nouvel approvisionnement</h1>
+      <h1 class="mt-1 text-3xl font-bold text-white">Nouvel approvisionnement</h1>
       <p class="mt-2 text-sm text-gray-500">Choisissez un fournisseur et détaillez les produits à commander.</p>
     </header>
 
