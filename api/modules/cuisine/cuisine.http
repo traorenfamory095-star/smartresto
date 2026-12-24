@@ -1,0 +1,99 @@
+# Extension VS Code « REST Client ». Relancez « npm run db:import » pour repartir de zéro.
+# Une fois les vrais droits en place, ajoutez « Authorization: Bearer <jeton> » à chaque requête
+# (jeton du cuisinier obtenu avec POST /auth/connexion).
+@api = http://localhost:3001
+@commande21 = 650000007cefc05100000015
+@commande22 = 650000007cefc05100000016
+@commande23 = 650000007cefc05100000017
+@ligne64 = 6500000002d46f4600000040
+@ligne65 = 6500000002d46f4600000041
+@ligne66 = 6500000002d46f4600000042
+@ligne67 = 6500000002d46f4600000043
+@ligne68 = 6500000002d46f4600000044
+
+### File de la cuisine : commandes 22 puis 23
+GET {{api}}/cuisine/file
+
+### Avec les commandes prêtes (la 21 en plus)
+GET {{api}}/cuisine/file?avecPretes=true
+
+### Paramètre invalide : 400
+GET {{api}}/cuisine/file?avecPretes=oui
+
+### Ligne 68 (commande 23, en attente) : la commande démarre aussi
+PATCH {{api}}/cuisine/lignes/{{ligne68}}
+Content-Type: application/json
+
+{ "statutCuisine": "en_preparation" }
+
+### Sauter une étape (ligne 65 directement à prête) : 409
+PATCH {{api}}/cuisine/lignes/{{ligne65}}
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }
+
+### Terminer la commande 22 alors que des lignes ne sont pas prêtes : 409
+PATCH {{api}}/cuisine/commandes/{{commande22}}
+Content-Type: application/json
+
+{ "statut": "prete" }
+
+### Commande 22 : toutes les lignes jusqu'au bout
+PATCH {{api}}/cuisine/lignes/{{ligne64}}
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }
+
+###
+PATCH {{api}}/cuisine/lignes/{{ligne65}}
+Content-Type: application/json
+
+{ "statutCuisine": "en_preparation" }
+
+###
+PATCH {{api}}/cuisine/lignes/{{ligne65}}
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }
+
+###
+PATCH {{api}}/cuisine/lignes/{{ligne66}}
+Content-Type: application/json
+
+{ "statutCuisine": "en_preparation" }
+
+###
+PATCH {{api}}/cuisine/lignes/{{ligne66}}
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }
+
+###
+PATCH {{api}}/cuisine/lignes/{{ligne67}}
+Content-Type: application/json
+
+{ "statutCuisine": "en_preparation" }
+
+### Dernière ligne : la réponse contient « commande » avec statut « prete »
+PATCH {{api}}/cuisine/lignes/{{ligne67}}
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }
+
+### Commande 21 déjà prête : la démarrer est une transition interdite (409 de Traoré, relayé)
+PATCH {{api}}/cuisine/commandes/{{commande21}}
+Content-Type: application/json
+
+{ "statut": "en_preparation" }
+
+### Statut inconnu : 400
+PATCH {{api}}/cuisine/commandes/{{commande23}}
+Content-Type: application/json
+
+{ "statut": "servie" }
+
+### Ligne introuvable : 404
+PATCH {{api}}/cuisine/lignes/6500000002d46f46000000ff
+Content-Type: application/json
+
+{ "statutCuisine": "prete" }

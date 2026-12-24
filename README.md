@@ -112,6 +112,7 @@ Chaque fichier `api/modules/<module>/routes.js` est **chargé automatiquement** 
 | `demandes` (Traoré) | Migré | `/demandes` (commandes envoyées par les clients depuis le site) |
 | `stock` (Julien) | Migré | `/ingredients`, `/ingredients/alertes`, `/mouvementsStock` |
 | `tables` (Théophile) | Migré | `/tables`, `/tables/disponibles`, `/reservations` |
+| `cuisine` (Jephte) | Migré | `/cuisine/file`, `/cuisine/lignes/:id`, `/cuisine/commandes/:id` |
 | `fournisseurs` (Sammy) | Migré | `/fournisseurs`, `/approvisionnements` |
 | Plats, catégories, employés et connexion, factures et paiements | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
 
@@ -186,6 +187,25 @@ Un créneau déjà pris répond `409` :
 ```
 
 Index : `numero` unique sur `tables`, et index composé `{ tableId, date, statut }` sur `reservations` (la recherche de conflit filtre toujours sur ces trois champs). Toutes les requêtes, succès et erreurs, sont dans `api/modules/tables/tables.http` (extension VS Code REST Client). Les règles pures (chevauchement, jour à Goma, statuts) sont testées dans `app/tests/tables/`.
+
+## Cuisine
+
+Module `api/modules/cuisine/` : il n'a aucune collection. Il lit les commandes, les lignes, les plats et les tables par une agrégation, et n'écrit qu'en appelant les routes des commandes, qui gardent le contrôle du cycle de vie.
+
+| Méthode | Chemin | Rôle requis | Ce qu'elle fait |
+|---|---|---|---|
+| GET | `/cuisine/file` | cuisinier, gerant, admin | Commandes `en_attente` et `en_preparation` avec leurs lignes, le nom des plats et le numéro de table, les plus anciennes d'abord ; `?avecPretes=true` ajoute les commandes `prete` |
+| PATCH | `/cuisine/lignes/:id` | cuisinier, gerant, admin | `{ statutCuisine }` : avance la ligne d'une étape ; démarre la commande si elle attendait, et la passe à `prete` avec sa dernière ligne ; 409 si une étape est sautée |
+| PATCH | `/cuisine/commandes/:id` | cuisinier, gerant, admin | `{ statut }` : `en_preparation` ou `prete` ; 409 si des lignes ne sont pas prêtes ou si la transition est interdite |
+
+Exemple de réponse de `GET /cuisine/file` (extrait) :
+
+```json
+[{ "id": "650000007cefc05100000016", "statut": "en_preparation", "table": { "numero": 5 }, "lignesPretes": 0,
+   "lignes": [{ "id": "6500000002d46f4600000040", "quantite": 1, "statutCuisine": "en_preparation", "plat": { "nom": "Primus 65cl", "tempsPreparationMin": 1 } }] }]
+```
+
+`PATCH /cuisine/lignes/:id` renvoie `{ "ligne": {…}, "commande": null }` ; `commande` est remplie quand elle vient de passer à `prete`. Toutes les requêtes, succès et erreurs, sont dans `api/modules/cuisine/cuisine.http`.
 
 ## Les données
 
@@ -313,6 +333,7 @@ Ce document précise le propriétaire de chaque fichier et les limites de modifi
 | `app/tests/exemple.test.js`, `app/tests/socle/*` | Traoré | Tests du socle (formatage, navigation, statuts, erreurs de l’API) |
 | `api/app.js`, `api/index.js`, `api/config.js`, `api/socle/*`, `api/scripts/*` | Traoré | Socle de l'API ; `api/socle/droits.js` sera remplacé par Gaël |
 | `api/modules/commandes/*` | Traoré | Routes des commandes et des lignes de commande |
+| `api/modules/cuisine/*` | Jephte | Routes de la cuisine ; aucune écriture directe dans `commandes` ni `lignesCommande` |
 | `api/modules/stock/*`, `tests/stock/*` | Julien | Routes des ingrédients et des mouvements de stock |
 | `.env.example` | Traoré | Modèle du fichier `.env` (jamais de vraie valeur secrète) |
 | `INSTALLATION-SOCLE.md` | Traoré | Guide du socle de l'API |
