@@ -23,10 +23,12 @@ describe('problemesDemande', () => {
 })
 
 describe('construireDemande', () => {
-  it('nettoie les champs et démarre « en_attente »', () => {
-    const d = construireDemande(saisie, '2026-10-30T12:00:00')
-    expect(d).toMatchObject({ nomClient: 'Aline', statut: 'en_attente', nbCouverts: 2, creeLe: '2026-10-30T12:00:00' })
-    expect(d.lignes).toEqual([{ platId: 13, quantite: 2, prixUnitaire: 11, remarque: '' }])
+  it('nettoie les champs et n’envoie ni prix, ni statut, ni date', () => {
+    const d = construireDemande(saisie)
+    expect(d).toEqual({
+      nomClient: 'Aline', telephone: '+243 990 123 456', nbCouverts: 2, note: 'Près de la fenêtre',
+      lignes: [{ platId: '13', quantite: 2, remarque: '' }],
+    })
   })
   it('coupe un message trop long', () => {
     expect(construireDemande({ ...saisie, note: 'x'.repeat(500) }).note).toHaveLength(200)
@@ -65,7 +67,7 @@ describe('envoyerDemande', () => {
     const api = fauxApi()
     await envoyerDemande(api, saisie)
     expect(api.etat.ecritures[0][1]).toBe('/demandes')
-    expect(api.etat.ecritures[0][2].statut).toBe('en_attente')
+    expect(api.etat.ecritures[0][2]).toMatchObject({ nomClient: 'Aline', nbCouverts: 2 })
   })
   it('refuse une saisie invalide sans rien envoyer', async () => {
     const api = fauxApi()

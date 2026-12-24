@@ -59,6 +59,14 @@ routeur.get('/commandes', exigerConnexion, async (req, res) => {
   }))
 })
 
+// Noms des employés qui ont pris des commandes, et rien d'autre : /employes (e-mails, rôles) reste
+// réservé à la gestion. Déclarée avant /commandes/:id, sinon « serveurs » serait pris pour un identifiant.
+routeur.get('/commandes/serveurs', exigerConnexion, async (req, res) => {
+  const ids = await Commande.distinct('serveurId')
+  res.json(await mongoose.connection.collection('employes')
+    .find({ _id: { $in: ids } }, { projection: { nom: 1 } }).sort({ nom: 1 }).toArray())
+})
+
 routeur.get('/commandes/:id', exigerConnexion, async (req, res) => {
   res.json(await trouver(Commande, req.params.id, 'Commande'))
 })

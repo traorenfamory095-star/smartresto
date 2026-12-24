@@ -1,0 +1,44 @@
+# Extension VS Code « REST Client ». Relancez « npm run db:import » pour repartir de zéro.
+# Une fois les vrais droits en place, ajoutez « Authorization: Bearer <jeton> » aux GET et PATCH
+# (jeton obtenu avec POST /auth/connexion). POST /demandes reste public.
+@api = http://localhost:3001
+
+### Le client envoie sa demande : 201
+# @name creation
+POST {{api}}/demandes
+Content-Type: application/json
+
+{ "nomClient": "Aline", "telephone": "+243 990 123 456", "nbCouverts": 2, "note": "Près de la fenêtre",
+  "lignes": [{ "platId": "650000009379f7e000000001", "quantite": 2, "remarque": "" }] }
+
+### Prix envoyé par le client : 400
+POST {{api}}/demandes
+Content-Type: application/json
+
+{ "nomClient": "Aline", "telephone": "+243 990 123 456", "nbCouverts": 2,
+  "lignes": [{ "platId": "650000009379f7e000000001", "quantite": 2, "prixUnitaire": 0 }] }
+
+### Téléphone invalide : 400
+POST {{api}}/demandes
+Content-Type: application/json
+
+{ "nomClient": "Aline", "telephone": "12", "nbCouverts": 2,
+  "lignes": [{ "platId": "650000009379f7e000000001", "quantite": 1 }] }
+
+### Demandes en attente, les plus anciennes d'abord : 200
+GET {{api}}/demandes?statut=en_attente&_sort=creeLe&_order=asc
+
+### Demande inconnue : 404
+GET {{api}}/demandes/6500000000000000000000ff
+
+### Marquer traitée sans commande : 400
+PATCH {{api}}/demandes/{{creation.response.body.id}}
+Content-Type: application/json
+
+{ "statut": "traitee" }
+
+### Refuser : 200, puis 409 si on la relance
+PATCH {{api}}/demandes/{{creation.response.body.id}}
+Content-Type: application/json
+
+{ "statut": "refusee" }

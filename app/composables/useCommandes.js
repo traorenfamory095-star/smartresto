@@ -225,7 +225,7 @@ export function useCommandes() {
       lire('/commandes'),
       lire('/lignesCommande'),
       lire('/tables'),
-      lire('/employes'),
+      lire('/commandes/serveurs'), // les noms seulement : /employes est réservé aux gérants
     ])
     return assemblerCommandes({ commandes, lignes, tables, employes })
   }
@@ -233,12 +233,13 @@ export function useCommandes() {
   // Détail : la commande d'abord (404 si elle n'existe pas), puis le reste en parallèle.
   async function chargerDetail(id) {
     const commande = await lire(`/commandes/${id}`)
-    const [lignes, plats, table, serveur] = await Promise.all([
+    const [lignes, plats, table, serveurs] = await Promise.all([
       lire('/lignesCommande', { commandeId: id }),
       lire('/plats'),
       lire(`/tables/${commande.tableId}`).catch(() => null),
-      lire(`/employes/${commande.serveurId}`).catch(() => null),
+      lire('/commandes/serveurs').catch(() => []),
     ])
+    const serveur = serveurs.find((s) => memeId(s.id, commande.serveurId)) ?? null
     return assemblerDetail({ commande, lignes, plats, table, serveur })
   }
 

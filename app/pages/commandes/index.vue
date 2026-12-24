@@ -4,6 +4,10 @@ useHead({ title: 'Commandes' })
 
 const { chargerListe } = useCommandes()
 const { lire } = useApi()
+const { peut } = useAuth()
+
+// Le caissier lit les commandes mais n'en crée pas : ni bouton, ni demandes des clients.
+const peutCreer = computed(() => peut('/commandes/nouvelle'))
 
 // Deux chargements indépendants, en parallèle.
 const [liste, tablesRes] = await Promise.all([
@@ -29,11 +33,11 @@ const STATUTS_FILTRE = ['en_attente', 'en_preparation', 'prete', 'servie', 'paye
         <h1 class="text-3xl font-bold text-head">Commandes</h1>
         <p class="mt-1 text-sm text-mut">Suivez et créez les commandes en cours.</p>
       </div>
-      <UiBouton to="/commandes/nouvelle" taille="lg">
+      <UiBouton v-if="peutCreer" to="/commandes/nouvelle" taille="lg">
         <span aria-hidden="true">+</span> Nouvelle commande
       </UiBouton>
     </header>
-        <CommandesDemandesEnLigne @traitee="refresh" />
+    <CommandesDemandesEnLigne v-if="peutCreer" @traitee="refresh" />
 
     <form class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" role="search" @submit.prevent>
       <UiChamp v-model="filtres.recherche" label="Recherche" type="search" placeholder="N°, table, serveur, note" />
