@@ -8,9 +8,8 @@
  */
 
 /*
- * 1. Les valeurs réelles : celles de la maquette, sombres pour tout le monde.
- * Le menu, l'en-tête et beaucoup de pages ont des fonds noirs fixes : suivre le thème
- * clair de l'ordinateur donnait du texte noir sur fond noir.
+ * 1. Les valeurs réelles : celles de la maquette, sombres par défaut.
+ * Le thème clair (choisi avec le bouton) est dans theme-clair.css.
  */
 :root {
   color-scheme: dark;

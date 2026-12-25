@@ -23,6 +23,8 @@ const TRACES = {
   cart: '<path d="M3 4h2l2.5 11h10L21 7H6" /><circle cx="9" cy="20" r="1" /><circle cx="17" cy="20" r="1" />',
   logout: '<path d="M10 4H4v16h6M14 8l4 4-4 4M8 12h10" />',
   close: '<path d="m6 6 12 12M18 6 6 18" />',
+  sun: '<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />',
   check: '<path d="m5 12 5 5L20 7" />',
 }
 

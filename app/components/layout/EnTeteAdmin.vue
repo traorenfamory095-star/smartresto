@@ -30,6 +30,7 @@ const role = computed(() => libelleRole(props.utilisateur?.role))
     </div>
 
     <div class="utilisateur">
+      <LayoutBoutonTheme />
       <span class="pastille" aria-hidden="true">{{ initiales(nom) }}</span>
       <div class="identite">
         <b>{{ nom }}</b>
