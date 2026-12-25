@@ -1,6 +1,8 @@
 <script setup>
+const { theme } = useTheme()
+
 useHead({
-  htmlAttrs: { lang: 'fr' },
+  htmlAttrs: { lang: 'fr', 'data-theme': theme },
   titleTemplate: (titre) => (titre ? `${titre} · SmartResto` : 'SmartResto'),
 }) 
 

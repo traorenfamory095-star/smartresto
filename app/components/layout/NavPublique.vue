@@ -46,24 +46,26 @@ onUnmounted(() => {
       <NuxtLink v-if="avecReservation" to="/reserver" class="mobile-login">Réservation</NuxtLink>
     </nav>
 
-    <div class="nav-actions">
-      <NuxtLink to="/connexion">Connexion</NuxtLink>
-      <template v-if="avecReservation">
-        <span aria-hidden="true">/</span>
-        <NuxtLink to="/reserver" :class="{ active: lienActif(route.path, '/reserver') }">Réservation</NuxtLink>
-      </template>
+    <div class="droite">
+      <div class="nav-actions">
+        <NuxtLink to="/connexion">Connexion</NuxtLink>
+        <template v-if="avecReservation">
+          <span aria-hidden="true">/</span>
+          <NuxtLink to="/reserver" :class="{ active: lienActif(route.path, '/reserver') }">Réservation</NuxtLink>
+        </template>
+      </div>
+      <LayoutBoutonTheme />
+      <button
+        type="button"
+        class="menu-toggle"
+        :aria-label="ouvert ? 'Fermer le menu' : 'Ouvrir le menu'"
+        :aria-expanded="ouvert"
+        aria-controls="menu-public"
+        @click="ouvert = !ouvert"
+      >
+        <LayoutIconeMenu :nom="ouvert ? 'close' : 'menu'" />
+      </button>
     </div>
-
-    <button
-      type="button"
-      class="menu-toggle"
-      :aria-label="ouvert ? 'Fermer le menu' : 'Ouvrir le menu'"
-      :aria-expanded="ouvert"
-      aria-controls="menu-public"
-      @click="ouvert = !ouvert"
-    >
-      <LayoutIconeMenu :nom="ouvert ? 'close' : 'menu'" />
-    </button>
   </header>
 </template>
 
@@ -85,6 +87,7 @@ onUnmounted(() => {
 .nav-actions a:first-child { color: var(--orange); }
 .nav-actions a.active { color: var(--orange-light); text-decoration: underline; text-underline-offset: 5px; }
 .nav-actions span { color: #666; }
+.droite { display: flex; align-items: center; gap: 14px; }
 .menu-toggle, .mobile-login { display: none; }
 
 @media (max-width: 900px) {
@@ -95,7 +98,7 @@ onUnmounted(() => {
   }
   .public-nav nav.open { display: flex; }
   .public-nav nav a { font-size: 24px; }
-  .public-nav .brand, .menu-toggle { position: relative; z-index: 21; }
+  .public-nav .brand, .droite { position: relative; z-index: 21; }
   .menu-toggle {
     display: grid; place-items: center; background: #171717; border: 1px solid var(--line);
     color: #fff; width: 44px; height: 44px; border-radius: 12px;

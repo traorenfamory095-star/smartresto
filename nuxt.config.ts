@@ -2,7 +2,7 @@
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineNuxtConfig({
-  css: ['~/assets/css/main.css', '~/assets/css/theme.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/theme.css', '~/assets/css/theme-clair.css'],
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
   vite: {
