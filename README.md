@@ -262,6 +262,120 @@ Le module de Sammy expose les routes suivantes :
 
 Les erreurs utilisent la forme `{"message":"…","details":{}}`. Les données invalides renvoient `400`, une ressource absente `404` et une suppression ou réception incompatible avec l'état courant `409`.
 Les exemples exécutables, y compris les cas d'erreur, sont dans [`api/modules/fournisseurs/approvisionnements.http`](./api/modules/fournisseurs/approvisionnements.http).
+## Personnel et authentification
+
+Module de Gaël : connexion par jeton JWT, droits par rôle et gestion des employés.
+
+### Configurer le secret
+
+Dans votre `.env`, ajoutez une longue chaîne aléatoire sur la **même ligne** que le nom :
+
+```dotenv
+JWT_SECRET=une-tres-longue-chaine-aleatoire
+```
+
+Pour en générer une : `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
+Le fichier `.env` ne doit jamais être commité. Après toute modification, relancez `npm run api` : `nodemon` ne relit pas `.env`.
+
+### Comptes de démonstration
+
+Après `npm run db:import`, tous les comptes ont le mot de passe `1234`.
+
+| E-mail | Rôle | Remarque |
+|---|---|---|
+| `admin@smartresto.cd` | admin | accès à tout |
+| `neema@smartresto.cd` | gérant | accès à tout, sans pouvoir créer ni modifier un admin |
+| `amani@smartresto.cd` | serveur | compte de la démonstration |
+| `zawadi@smartresto.cd` | serveur | |
+| `baraka@smartresto.cd` | cuisinier | |
+| `furaha@smartresto.cd` | caissier | |
+| `jengo@smartresto.cd` | serveur | compte désactivé : connexion refusée (403) |
+
+### Obtenir et envoyer un jeton
+
+`POST /auth/connexion` renvoie un jeton valable 8 heures :
+
+```json
+{
+  "jeton": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "utilisateur": {
+    "id": "65000000d06d460f00000001",
+    "nom": "Administrateur",
+    "email": "admin@smartresto.cd",
+    "role": "admin"
+  }
+}
+```
+
+Ensuite, envoyez-le dans l'en-tête de chaque requête :
+
+```
+Authorization: Bearer <jeton>
+```
+
+Dans un fichier `.http` (extension REST Client) :
+
+```http
+# @name admin
+POST http://127.0.0.1:3001/auth/connexion
+Content-Type: application/json
+
+{ "email": "admin@smartresto.cd", "motDePasse": "1234" }
+
+###
+GET http://127.0.0.1:3001/employes
+Authorization: Bearer {{admin.response.body.jeton}}
+```
+
+Sur le site, `useAuth` garde le jeton dans le cookie `smartresto-jeton` et l'utilisateur dans `smartresto-session`. `useApi` envoie le jeton à chaque requête : n'appelez jamais l'API avec `$fetch` directement.
+
+### Routes
+
+| Méthode | Chemin | Rôle requis | Ce qu'elle fait |
+|---|---|---|---|
+| POST | `/auth/connexion` | aucun | `{ email, motDePasse }` : renvoie `{ jeton, utilisateur }`. 401 si les identifiants sont faux, 403 si le compte est désactivé, 400 si l'e-mail n'est pas un texte |
+| GET | `/auth/moi` | connecté | L'utilisateur du jeton |
+| GET | `/employes` | gérant, admin | Liste sans mot de passe. Filtres `role`, `actif`, `email`, recherche `q` sur nom et e-mail, tri `_sort` et `_order` |
+| GET | `/employes/:id` | gérant, admin | Un employé, ou 404 |
+| POST | `/employes` | gérant, admin | Crée un employé (mot de passe haché avec bcrypt). 409 si l'e-mail existe, 403 si un gérant crée un admin |
+| PUT | `/employes/:id` | gérant, admin | Remplace l'employé, sauf le mot de passe |
+| PATCH | `/employes/:id` | gérant, admin | Modifie une partie des champs, dont `actif` et `motDePasse` (re-haché) |
+| DELETE | `/employes/:id` | admin | 204 ; 409 si l'employé a déjà servi des commandes (désactivez-le plutôt) |
+
+Exemple de réponse de `GET /employes` (le champ `motDePasse` n'est jamais renvoyé) :
+
+```json
+[
+  {
+    "id": "65000000d06d460f00000003",
+    "nom": "Amani Kasereka",
+    "email": "amani@smartresto.cd",
+    "role": "serveur",
+    "actif": true,
+    "creeLe": "2026-10-02"
+  }
+]
+```
+
+### Règles de sécurité
+
+- Le mot de passe est stocké sous forme d'empreinte bcrypt, jamais en clair, et n'apparaît dans aucune réponse.
+- Sans jeton, ou avec un jeton invalide ou expiré : **401**. Avec un jeton valide mais un rôle insuffisant : **403**.
+- L'employé est relu en base à chaque requête : un compte désactivé perd ses droits immédiatement, sans attendre l'expiration du jeton.
+- Un gérant ne peut ni attribuer le rôle admin, ni modifier un administrateur.
+- On ne peut pas se désactiver soi-même ni changer son propre rôle (409).
+- Le même message « E-mail ou mot de passe incorrect » est renvoyé que l'e-mail soit inconnu ou le mot de passe faux.
+
+### Droits d'affichage par rôle (menu et middleware)
+
+| Rôle | Pages accessibles |
+|---|---|
+| admin, gérant | toutes |
+| serveur | commandes, carte, tables, réservations |
+| cuisinier | cuisine, carte |
+| caissier | factures, commandes |
+
+Les règles sont dans `app/utils/permissions.js` ; la vérification côté API se fait dans `api/socle/droits.js`.
 
 # Propriété des fichiers — SmartResto
 ## Propriété des fichiers
