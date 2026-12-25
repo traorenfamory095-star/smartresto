@@ -112,7 +112,8 @@ Chaque fichier `api/modules/<module>/routes.js` est **chargé automatiquement** 
 | `stock` (Julien) | Migré | `/ingredients`, `/ingredients/alertes`, `/mouvementsStock` |
 | `tables` (Théophile) | Migré | `/tables`, `/tables/disponibles`, `/reservations` |
 | `fournisseurs` (Sammy) | Migré | `/fournisseurs`, `/approvisionnements` |
-| Plats, catégories, employés et connexion, factures et paiements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
+| `plats` (Tresor) | Migré | `/plats`, `/plats/:id` |
+| Catégories, employés et connexion, factures et paiements, demandes | **À migrer** | Ces routes répondent pour l'instant `404 Route inconnue` |
 
 Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichent une erreur. C'est normal.
 
@@ -134,6 +135,21 @@ Tant qu'un module n'est pas migré, les pages du site qui en ont besoin affichen
 - **Les erreurs** ont toujours la forme `{ "message": "...", "details": { ... } }`. `useApi()` affiche le `message` des refus 4xx.
 - **Les listes** acceptent les paramètres de JSON Server : `?champ=valeur`, `_sort`, `_order` (`asc` ou `desc`), `_limit`, `_page` et `q` (recherche). Avec `_limit` ou `_page`, le total est dans l'en-tête `X-Total-Count`. Un filtre non prévu par le module renvoie 400.
 - **Les prix, statuts et dates** de création sont décidés par l'API : ne les envoie pas (exemple : `POST /commandes` sans `prixUnitaire`).
+
+## API plats
+
+Le module de Tresor expose les routes suivantes :
+
+| Méthode | Chemin | Rôle requis | Description |
+|---|---|---|---|
+| GET | `/plats` | aucun | Liste les plats, avec filtres `categorieId` et `disponible`, tri `prix`, `nom` ou `tempsPreparationMin`, recherche `q` sur le nom |
+| GET | `/plats/:id` | aucun | Affiche un plat |
+| POST | `/plats` | admin, gérant | Crée un plat après vérification de sa catégorie |
+| PUT, PATCH | `/plats/:id` | admin, gérant | Remplace ou modifie un plat |
+| DELETE | `/plats/:id` | admin, gérant | Supprime un plat uniquement s'il ne figure dans aucune ligne de commande |
+
+Le serveur refuse une catégorie inconnue avec `400`, un identifiant mal formé avec `400`, un plat absent avec `404` et la suppression d'un plat déjà utilisé dans une commande avec `409`.
+Les requêtes exécutables sont dans [`api/modules/plats/plats.http`](./api/modules/plats/plats.http).
 
 ## Tables et réservations
 

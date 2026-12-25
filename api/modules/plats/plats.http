@@ -1,0 +1,51 @@
+@api = http://localhost:3001
+
+### Liste des plats
+GET {{api}}/plats
+
+### Liste filtrée
+GET {{api}}/plats?categorieId=6500000050b9e78100000001&disponible=true&_sort=prix&_order=asc&q=poulet
+
+### Un plat
+GET {{api}}/plats/650000009379f7e000000001
+
+### Créer un plat
+POST {{api}}/plats
+Content-Type: application/json
+
+{
+  "categorieId": "6500000050b9e78100000001",
+  "nom": "Plat de démonstration",
+  "description": "Créé depuis le fichier REST",
+  "prix": 8.5,
+  "tempsPreparationMin": 15,
+  "disponible": true,
+  "imageUrl": ""
+}
+
+### Modifier un plat
+PATCH {{api}}/plats/650000009379f7e000000001
+Content-Type: application/json
+
+{
+  "prix": 9.5,
+  "disponible": false
+}
+
+### Erreur 400 : catégorie inconnue
+POST {{api}}/plats
+Content-Type: application/json
+
+{
+  "categorieId": "6500000014f2c4a000000fff",
+  "nom": "Plat invalide",
+  "prix": 5,
+  "tempsPreparationMin": 10,
+  "disponible": true
+}
+
+### Erreur 404 : plat inconnu
+GET {{api}}/plats/6500000014f2c4a000000fff
+
+### Supprimer un plat
+DELETE {{api}}/plats/650000009379f7e000000001
