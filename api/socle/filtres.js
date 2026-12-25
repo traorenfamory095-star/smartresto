@@ -18,6 +18,13 @@ export async function lister(Modele, req, res, { filtres = [], tris = [], recher
     if (cle === '_id' || Modele.schema.path(cle)?.instance === 'ObjectId') {
       valeurs.forEach((v) => verifierId(v, champ))
     }
+    if (Modele.schema.path(cle)?.instance === 'Boolean') {
+      for (const [index, bool] of valeurs.entries()) {
+        if (bool === 'true') valeurs[index] = true
+        else if (bool === 'false') valeurs[index] = false
+        else throw new ErreurApi(400, `Valeur booléenne invalide : ${champ}`)
+      }
+    }
     conditions[cle] = { $in: valeurs }
   }
 
