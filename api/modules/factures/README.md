@@ -128,8 +128,62 @@ avec une session valide. Ne jamais lancer le script pendant des écritures.
 ## Limites de cette étape
 
 L'annulation d'une facture payée reste hors périmètre jusqu'à arbitrage
-sur les règlements et rapports. L'intégration Nuxt suit lors de la PR 3.
+sur les règlements et rapports. L'intégration Nuxt utilise les pages existantes et le composable useFactures.
 L'import destructif doit s'effectuer hors encaissements. Aucun verrou local
 ne constitue une transaction avec le module Commandes ; la reprise rend
 explicite une clôture incomplète. Les routes de lecture ne renvoient pas
 les champs du verrou ni les clés d'idempotence.
+
+
+## Intégration Nuxt — PR 3
+
+- La liste des factures conserve ses filtres et son design. Les ObjectId sont
+  des textes, jamais convertis en nombres.
+- La page nouvelle facture n'envoie que commandeId et remisePourcentage.
+  Son aperçu est indicatif ; le numéro, la date et le total final proviennent
+  de l'API.
+- La page de détail affiche la synthèse calculée par le serveur et utilise
+  les routes GET /paiements, POST /paiements et PATCH /factures/:id/cloturer.
+- La clé d'idempotence, le montant et le mode sont conservés localement dans
+  le navigateur jusqu'à confirmation. Après un échec incertain ou une
+  actualisation, réessayer la même intention, sans encaisser une deuxième fois.
+  Ne pas vider le stockage du navigateur pendant une opération non confirmée.
+  Éviter d'encaisser la même facture dans plusieurs onglets simultanément.
+- Une clôture en attente est visible à l'écran. Les paiements confirmés
+  ne sont jamais supprimés pour résoudre une erreur de clôture.
+- L'impression existante est conservée. L'annulation est désactivée avec un
+  libellé explicite, en attendant l'arbitrage des remboursements.
+
+### Démonstration isolée
+
+Arrêter l'API locale si elle est déjà en cours d'exécution. Dans un nouveau
+terminal PowerShell, depuis la racine du dépôt, choisir une nouvelle base
+**uniquement dédiée à la démonstration** :
+
+```powershell
+$demo = 'smartresto_demo_' + [guid]::NewGuid().ToString('N')
+$env:MONGODB_URI = "mongodb://127.0.0.1:27017/$demo"
+npm.cmd run db:import
+npm.cmd run api
+```
+
+L'import remplace les collections de la base cible. Ce nom aléatoire évite
+d'écraser `smartresto`. Garder ce terminal ouvert. Dans un autre terminal :
+
+```powershell
+npm.cmd run dev
+```
+
+Se connecter avec un compte de démonstration admin ou caissier issu de
+`db/employes.json` (ne pas divulguer le mot de passe). Sur les données de
+départ connues, la facture F-2026-0019 est émise, à 23,20 USD, sans paiement.
+Vérifier les versements 10 USD puis 13,20 USD : solde nul, facture et
+commande payées. Vérifier le détail et l'impression. Pour créer une
+nouvelle facture, un admin peut servir une commande prête non facturée.
+
+Avant toute livraison : lancer les tests globaux (avec SMARTRESTO_TEST_MONGO=1),
+vérifier le démarrage Nuxt et l'API avec une session réelle, et joindre des
+captures de la facture, des paiements et des résultats. Le tableau de routes
+ci-dessus est la section à reprendre dans le README partagé avec Traoré.
+Les rapports d'autres modules doivent eux aussi transmettre le JWT ; leur
+adaptation n'est pas effectuée dans ce module.

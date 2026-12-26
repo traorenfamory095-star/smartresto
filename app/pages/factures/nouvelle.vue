@@ -1,201 +1,99 @@
 <script setup>
-useHead({
-  title: 'Nouvelle facture',
-})
+useHead({ title: 'Nouvelle facture' })
 
 const router = useRouter()
-
 const {
-  listerFactures,
-  listerCommandes,
-  listerLignesCommande,
-  creerFacture,
-  calculerMontants,
-  genererNumeroFacture,
+  listerFactures, listerCommandes, listerLignesCommande, creerFacture,
+  calculerMontants, detailsErreurFacturation
 } = useFactures()
 
 const commandeId = ref('')
 const lignes = ref([])
-
 const remisePourcentage = ref(0)
-
 const chargementLignes = ref(false)
 const enregistrement = ref(false)
-
 const erreur = ref('')
-
 const TAUX_TAXE = 16
 
-const {
-  data: donneesInitiales,
-  pending,
-  error: erreurChargement,
-} = await useAsyncData(
+const { data: donneesInitiales, pending, error: erreurChargement } = await useAsyncData(
   'creation-facture',
   async () => {
     const [commandes, factures] = await Promise.all([
-      listerCommandes({
-        statut: 'servie',
-      }),
-      listerFactures(),
+      listerCommandes({ statut: 'servie' }),
+      listerFactures()
     ])
-
-    return {
-      commandes,
-      factures,
-    }
+    return { commandes, factures }
   },
-  {
-    default: () => ({
-      commandes: [],
-      factures: [],
-    }),
-  }
+  { default: () => ({ commandes: [], factures: [] }) }
 )
 
 const commandesDisponibles = computed(() => {
-  const commandesFacturees = new Set(
-    donneesInitiales.value.factures.map(
-      (facture) => Number(facture.commandeId)
-    )
-  )
-
+  const commandesFacturees = new Set(donneesInitiales.value.factures.map(
+    facture => String(facture.commandeId)
+  ))
   return donneesInitiales.value.commandes.filter(
-    (commande) =>
-      !commandesFacturees.has(Number(commande.id))
+    commande => !commandesFacturees.has(String(commande.id))
   )
 })
 
-const montants = computed(() => {
-  return calculerMontants(
-    lignes.value,
-    remisePourcentage.value,
-    TAUX_TAXE
-  )
-})
+// Aperçu indicatif uniquement : l'API fixe les montants définitifs.
+const montants = computed(() => calculerMontants(lignes.value, remisePourcentage.value, TAUX_TAXE))
 
-const numeroFacture = computed(() => {
-  return genererNumeroFacture(
-    donneesInitiales.value.factures
-  )
-})
-
-watch(commandeId, async (nouvelId) => {
+let revision = 0
+watch(commandeId, async nouvelId => {
+  const actuelle = ++revision
   lignes.value = []
   erreur.value = ''
-
-  if (!nouvelId) {
-    return
-  }
-
-  chargementLignes.value = true
+  chargementLignes.value = Boolean(nouvelId)
+  if (!nouvelId) return
 
   try {
-    lignes.value = await listerLignesCommande(
-      Number(nouvelId)
-    )
+    const resultat = await listerLignesCommande(String(nouvelId))
+    if (actuelle === revision) lignes.value = resultat
   } catch (e) {
-    erreur.value = e.message
+    if (actuelle === revision) erreur.value = e.message
   } finally {
-    chargementLignes.value = false
+    if (actuelle === revision) chargementLignes.value = false
   }
 })
 
-function dateLocaleIso() {
-  const maintenant = new Date()
-
-  const deuxChiffres = (valeur) =>
-    String(valeur).padStart(2, '0')
-
-  return (
-    [
-      maintenant.getFullYear(),
-      deuxChiffres(maintenant.getMonth() + 1),
-      deuxChiffres(maintenant.getDate()),
-    ].join('-') +
-    'T' +
-    [
-      deuxChiffres(maintenant.getHours()),
-      deuxChiffres(maintenant.getMinutes()),
-      deuxChiffres(maintenant.getSeconds()),
-    ].join(':')
-  )
-}
-
 async function genererFacture() {
+  if (enregistrement.value) return
   erreur.value = ''
-
-  if (!commandeId.value) {
-    erreur.value =
-      'Veuillez sélectionner une commande.'
-
+  if (!commandeId.value || !lignes.value.length) {
+    erreur.value = 'Sélectionnez une commande contenant des lignes.'
     return
   }
-
-  if (lignes.value.length === 0) {
-    erreur.value =
-      'Cette commande ne contient aucune ligne.'
-
-    return
-  }
-
   const remise = Number(remisePourcentage.value)
-
-  if (
-    !Number.isFinite(remise) ||
-    remise < 0 ||
-    remise > 100
-  ) {
-    erreur.value =
-      'La remise doit être comprise entre 0 et 100 %.'
-
+  if (remisePourcentage.value === '' || !Number.isFinite(remise) || remise < 0 || remise > 100) {
+    erreur.value = 'La remise doit être comprise entre 0 et 100 %.'
     return
   }
 
+  const selection = String(commandeId.value)
   enregistrement.value = true
-
   try {
-    // 1. Relire les factures pour avoir les données les plus récentes
-    const facturesActuelles =
-      await listerFactures()
-
-    // 2. Vérifier si cette commande possède déjà une facture
-    const commandeDejaFacturee =
-      facturesActuelles.some(
-        (facture) =>
-          Number(facture.commandeId) ===
-          Number(commandeId.value)
-      )
-
-    if (commandeDejaFacturee) {
-      erreur.value =
-        'Cette commande possède déjà une facture.'
-
+    // Aucun numéro, montant calculé, statut ou horodatage n'est envoyé.
+    const facture = await creerFacture({ commandeId: selection, remisePourcentage: remise })
+    await router.push('/factures/' + facture.id)
+  } catch (e) {
+    const details = detailsErreurFacturation(e)
+    if (details.factureCreee && details.factureId) {
+      // Une facture à zéro existe déjà, même si sa clôture a échoué.
+      await router.push('/factures/' + details.factureId)
       return
     }
-
-    // 3. Générer le numéro à partir des factures fraîches
-    const nouveauNumero =
-      genererNumeroFacture(facturesActuelles)
-
-    // 4. Créer la facture
-    const facture = await creerFacture({
-      commandeId: Number(commandeId.value),
-      numero: nouveauNumero,
-      sousTotal: montants.value.sousTotal,
-      remise: montants.value.remise,
-      taxe: montants.value.taxe,
-      total: montants.value.total,
-      statut: 'emise',
-      creeLe: dateLocaleIso(),
-    })
-
-    // 5. Aller vers la facture créée
-    await router.push(`/factures/${facture.id}`)
-  } catch (e) {
-    erreur.value =
-      e.message ||
-      'Impossible de générer la facture.'
+    if (e.statut === null || e.statut === 409 || e.statut >= 500) {
+      try {
+        // Une réponse perdue n'autorise pas la refacturation de la même commande.
+        const existantes = await listerFactures({ commandeId: selection })
+        if (existantes.length) {
+          await router.push('/factures/' + existantes[0].id)
+          return
+        }
+      } catch { /* message initial conservé */ }
+    }
+    erreur.value = e.message || 'Impossible de générer la facture.'
   } finally {
     enregistrement.value = false
   }
@@ -248,6 +146,7 @@ async function genererFacture() {
           <select
             id="commande"
             v-model="commandeId"
+            :disabled="enregistrement"
             class="w-full rounded-lg border border-bordure px-3 py-2"
           >
             <option value="">
@@ -257,7 +156,7 @@ async function genererFacture() {
             <option
               v-for="commande in commandesDisponibles"
               :key="commande.id"
-              :value="commande.id"
+              :value="String(commande.id)"
             >
               Commande #{{ commande.id }}
               — Table {{ commande.tableId }}
@@ -297,7 +196,7 @@ async function genererFacture() {
 
               <input
                 id="numero"
-                :value="numeroFacture"
+                value="Attribué par le serveur"
                 type="text"
                 disabled
                 class="w-full rounded-lg border border-bordure bg-gray-50 px-3 py-2"
@@ -315,6 +214,7 @@ async function genererFacture() {
               <input
                 id="remise"
                 v-model.number="remisePourcentage"
+                :disabled="enregistrement"
                 type="number"
                 min="0"
                 max="100"
@@ -389,6 +289,7 @@ async function genererFacture() {
         </div>
 
         <!-- Calculs -->
+        <p class="text-sm text-gris">Aperçu indicatif : les montants définitifs sont calculés par le serveur.</p>
         <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <div class="rounded-lg border border-bordure p-4">
             <p class="text-sm text-gris">

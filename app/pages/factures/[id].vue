@@ -1,329 +1,167 @@
 <script setup>
+definePageMeta({ key: route => route.path })
 const route = useRoute()
-
+const factureId = String(route.params.id)
 const {
-  obtenirFacture,
-  obtenirCommande,
-  listerPaiements,
-  creerPaiement,
-  modifierFacture,
-  annulerFacture,
-  marquerCommandePayee,
-  totalPaiements,
-  resteAPayer,
+  obtenirFacture, listerPaiements, creerPaiement, cloturerFacture,
+  detailsErreurFacturation, lireIntentionPaiement,
+  memoriserIntentionPaiement, effacerIntentionPaiement
 } = useFactures()
 
-const factureId = Number(route.params.id)
-
-
-// ======================================================
-// ANNULATION
-// ======================================================
-
-const annulationEnCours = ref(false)
-const erreurAnnulation = ref('')
-
-async function confirmerAnnulation() {
-  erreurAnnulation.value = ''
-
-  if (!facture.value) {
-    return
-  }
-
-  if (facture.value.statut !== 'payee') {
-    erreurAnnulation.value =
-      'Seule une facture payée peut être annulée ici.'
-
-    return
-  }
-
-  const confirmation = window.confirm(
-    `Voulez-vous vraiment annuler la facture ${facture.value.numero} ?`
-  )
-
-  if (!confirmation) {
-    return
-  }
-
-  annulationEnCours.value = true
-
-  try {
-    await annulerFacture(facture.value.id)
-
-    await refresh()
-  } catch (e) {
-    erreurAnnulation.value =
-      e.message ||
-      'Impossible d’annuler la facture.'
-  } finally {
-    annulationEnCours.value = false
-  }
-}
-
-
-// ======================================================
-// DONNÉES FACTURE + PAIEMENTS + COMMANDE
-// ======================================================
-
-const {
-  data: donnees,
-  pending,
-  error,
-  refresh,
-} = await useAsyncData(
-  `facture-${factureId}`,
+const { data: donnees, pending, error, refresh } = await useAsyncData(
+  'facture-' + factureId,
   async () => {
-    const facture =
-      await obtenirFacture(factureId)
-
-    const [paiements, commande] =
-      await Promise.all([
-        listerPaiements(factureId),
-        obtenirCommande(facture.commandeId),
-      ])
-
-    return {
-      facture,
-      paiements,
-      commande,
-    }
+    const [facture, paiements] = await Promise.all([
+      obtenirFacture(factureId), listerPaiements(factureId)
+    ])
+    return { facture, paiements }
   },
-  {
-    default: () => ({
-      facture: null,
-      paiements: [],
-      commande: null,
-    }),
-  }
+  { default: () => ({ facture: null, paiements: [] }) }
 )
 
-
-// ======================================================
-// DONNÉES CALCULÉES
-// ======================================================
-
-const facture = computed(() => {
-  return donnees.value?.facture ?? null
-})
-
-const paiements = computed(() => {
-  return donnees.value?.paiements ?? []
-})
-
-const commande = computed(() => {
-  return donnees.value?.commande ?? null
-})
-
-const montantPaye = computed(() => {
-  if (!facture.value) {
-    return 0
-  }
-
-  return totalPaiements(paiements.value)
-})
-
-const reste = computed(() => {
-  if (!facture.value) {
-    return 0
-  }
-
-  return resteAPayer(
-    facture.value.total,
-    paiements.value
-  )
-})
-
-
-// ======================================================
-// CLÔTURE FACTURE + COMMANDE
-// ======================================================
-
+const facture = computed(() => donnees.value?.facture ?? null)
+const paiements = computed(() => donnees.value?.paiements ?? [])
+// Ces valeurs proviennent du serveur, calculées par agrégation MongoDB.
+const montantPaye = computed(() => facture.value?.montantPaye ?? 0)
+const reste = computed(() => facture.value?.resteAPayer ?? 0)
 const clotureEnCours = ref(false)
 const erreurCloture = ref('')
 
 async function synchroniserCloture() {
+  if (clotureEnCours.value || enregistrementEnCours.value || !facture.value ||
+      facture.value.statut !== 'emise' || reste.value > 0) return
   erreurCloture.value = ''
-
-  if (!facture.value) {
-    return false
-  }
-
-  if (reste.value > 0) {
-    return false
-  }
-
   clotureEnCours.value = true
-
   try {
-    // Mettre la facture à payee seulement si nécessaire.
-    if (facture.value.statut !== 'payee') {
-      await modifierFacture(
-        facture.value.id,
-        {
-          statut: 'payee',
-        }
-      )
-    }
-
-    // Mettre la commande à payee seulement si nécessaire.
-    if (
-      commande.value &&
-      commande.value.statut !== 'payee'
-    ) {
-      await marquerCommandePayee(
-        facture.value.commandeId
-      )
-    }
-
-    return true
+    await cloturerFacture(factureId)
+    await refresh()
   } catch (e) {
-    erreurCloture.value =
-      e.message ||
-      'La clôture de la facture n’a pas pu être terminée.'
-
-    return false
+    erreurCloture.value = e.message || 'La clôture doit être reprise.'
+    try { await refresh() } catch { /* message initial conservé */ }
   } finally {
-    // On relit toujours l'état réel du serveur.
-    try {
-      await refresh()
-    } catch {
-      // On conserve l'erreur principale.
-    }
-
     clotureEnCours.value = false
   }
 }
 
-
-// ======================================================
-// PAIEMENT
-// ======================================================
-
 const montantPaiement = ref('')
 const modePaiement = ref('especes')
-
+const intentionPaiement = ref(null)
+const stockageIndisponible = ref(false)
 const enregistrementEnCours = ref(false)
 const erreurPaiement = ref('')
+const messagePaiement = ref('')
 
-function dateLocaleIso() {
-  const maintenant = new Date()
-
-  const deuxChiffres = (valeur) => {
-    return String(valeur).padStart(2, '0')
+function afficherIntention(intention) {
+  intentionPaiement.value = intention
+  if (intention) {
+    montantPaiement.value = intention.montant
+    modePaiement.value = intention.mode
   }
+}
 
-  const date = [
-    maintenant.getFullYear(),
-    deuxChiffres(maintenant.getMonth() + 1),
-    deuxChiffres(maintenant.getDate()),
-  ].join('-')
+onMounted(() => {
+  try {
+    afficherIntention(lireIntentionPaiement(localStorage, factureId))
+  } catch {
+    stockageIndisponible.value = true
+    erreurPaiement.value = 'Impossible de vérifier la dernière intention de paiement. Contactez le responsable de la caisse.'
+  }
+})
 
-  const heure = [
-    deuxChiffres(maintenant.getHours()),
-    deuxChiffres(maintenant.getMinutes()),
-    deuxChiffres(maintenant.getSeconds()),
-  ].join(':')
-
-  return `${date}T${heure}`
+function confirmerIntention(intention) {
+  // Effacement conditionnel : une ancienne réponse ne peut pas effacer une autre clé.
+  effacerIntentionPaiement(localStorage, factureId, intention.cleIdempotence)
+  intentionPaiement.value = null
+  montantPaiement.value = ''
 }
 
 async function enregistrerPaiement() {
+  if (enregistrementEnCours.value || clotureEnCours.value || stockageIndisponible.value || !facture.value) return
   erreurPaiement.value = ''
+  messagePaiement.value = ''
   erreurCloture.value = ''
 
-  const montant =
-    Math.round(
-      Number(montantPaiement.value) * 100
-    ) / 100
-
-  if (
-    !Number.isFinite(montant) ||
-    montant <= 0
-  ) {
-    erreurPaiement.value =
-      'Le montant doit être supérieur à 0.'
-
-    return
-  }
-
-  if (montant > reste.value) {
-    erreurPaiement.value =
-      'Le paiement ne peut pas dépasser le reste à payer.'
-
+  // Toujours relire une éventuelle intention persistée avant de créer une clé.
+  let intention = intentionPaiement.value
+  try {
+    const autre = lireIntentionPaiement(localStorage, factureId)
+    if (autre && autre.cleIdempotence !== intention?.cleIdempotence) {
+      afficherIntention(autre)
+      erreurPaiement.value = 'Une opération précédente doit être vérifiée. Cliquez sur Réessayer ce paiement.'
+      return
+    }
+    if (!intention) {
+      const montant = Number(montantPaiement.value)
+      if (!Number.isFinite(montant) || montant <= 0 || Math.round(montant * 100) / 100 !== montant) {
+        erreurPaiement.value = 'Indiquez un montant positif avec deux décimales au maximum.'
+        return
+      }
+      if (facture.value.statut !== 'emise' || facture.value.clotureEnAttente || montant > reste.value) {
+        erreurPaiement.value = 'Le paiement dépasse le solde ou la facture ne peut plus recevoir de paiement.'
+        return
+      }
+      intention = memoriserIntentionPaiement(localStorage, factureId, montant, modePaiement.value)
+      if (intention.montant !== montant || intention.mode !== modePaiement.value) {
+        afficherIntention(intention)
+        erreurPaiement.value = 'Une opération précédente doit être vérifiée. Réessayez cette même opération.'
+        return
+      }
+      afficherIntention(intention)
+    }
+  } catch {
+    erreurPaiement.value = 'Impossible de sauvegarder une clé de paiement sûre. Aucun nouveau paiement envoyé.'
+    stockageIndisponible.value = true
     return
   }
 
   enregistrementEnCours.value = true
-
   try {
-    // 1. Enregistrer le paiement.
-    await creerPaiement({
-      factureId: facture.value.id,
-      montant,
-      mode: modePaiement.value,
-      date: dateLocaleIso(),
-    })
-
-    // Le paiement a réellement été créé.
-    montantPaiement.value = ''
-
-    // 2. Relire l'état réel depuis l'API.
-    await refresh()
-
-    // 3. Si le paiement solde la facture,
-    // synchroniser facture + commande.
-    if (reste.value <= 0) {
-      const clotureReussie =
-        await synchroniserCloture()
-
-      if (!clotureReussie) {
-        erreurPaiement.value =
-          'Le paiement a bien été enregistré, mais la clôture n’a pas pu être terminée. N’ajoutez pas un nouveau paiement.'
-      }
+    // Même après une coupure réseau, le même corps et la même clé sont rejoués.
+    await creerPaiement(intention)
+    messagePaiement.value = 'Paiement confirmé.'
+    try {
+      confirmerIntention(intention)
+    } catch {
+      erreurPaiement.value = 'Paiement confirmé ; la clé locale reste conservée. Ne créez pas un nouveau paiement.'
     }
-  } catch (erreur) {
-    erreurPaiement.value =
-      erreur.message ||
-      'Impossible d’enregistrer le paiement.'
+    try { await refresh() } catch {
+      erreurPaiement.value = 'Paiement confirmé. Actualisez la page pour vérifier le nouveau solde.'
+    }
+  } catch (e) {
+    const details = detailsErreurFacturation(e)
+    if (details.paiementEnregistre) {
+      try { confirmerIntention(intention) } catch {
+        // La clé conservée permet une répétition sans doublon.
+      }
+      erreurPaiement.value = 'Paiement enregistré. N’encaissez pas une deuxième fois ; reprenez la clôture si nécessaire.'
+    } else if (e.statut === 400 || (e.statut === 409 && [
+      'Le montant dépasse le reste à payer',
+      'Cette facture ne peut plus recevoir de paiement'
+    ].includes(e.message))) {
+      // Refus explicite avant toute insertion. Une nouvelle intention peut être saisie.
+      try { confirmerIntention(intention) } catch { /* conserver la clé en cas de doute */ }
+      erreurPaiement.value = e.message
+    } else {
+      // 401, 403, 404, conflit de verrou ou panne réseau : garder l'intention.
+      erreurPaiement.value = (e.message || 'Paiement non confirmé.') +
+        ' Vérifiez ou réessayez cette même opération, sans créer un nouveau paiement.'
+    }
+    try { await refresh() } catch { /* erreur de paiement conservée */ }
   } finally {
     enregistrementEnCours.value = false
   }
 }
 
-
-// ======================================================
-// AFFICHAGE
-// ======================================================
-
 function libelleStatut(statut) {
-  const libelles = {
-    emise: 'Émise',
-    payee: 'Payée',
-    annulee: 'Annulée',
-  }
-
-  return libelles[statut] ?? statut
+  return ({ emise: 'Émise', payee: 'Payée', annulee: 'Annulée' })[statut] ?? statut
 }
 
 function libelleModePaiement(mode) {
-  const modes = {
-    especes: 'Espèces',
-    mobile_money: 'Mobile Money',
-    carte: 'Carte',
-  }
-
-  return modes[mode] ?? mode
+  return ({ especes: 'Espèces', mobile_money: 'Mobile Money', carte: 'Carte' })[mode] ?? mode
 }
 
-function imprimerFacture() {
-  window.print()
-}
-
-useHead(() => ({
-  title: facture.value
-    ? `Facture ${facture.value.numero}`
-    : 'Détail facture',
-}))
+function imprimerFacture() { window.print() }
+useHead(() => ({ title: facture.value ? 'Facture ' + facture.value.numero : 'Détail facture' }))
 </script>
 
 <template>
@@ -523,41 +361,17 @@ useHead(() => ({
           <button
             v-if="facture.statut === 'payee'"
             type="button"
-            :disabled="annulationEnCours"
-            class="
-              rounded-lg
-              border
-              border-red-600
-              px-4
-              py-2
-              font-medium
-              text-red-600
-              transition
-              hover:bg-red-50
-              disabled:cursor-not-allowed
-              disabled:opacity-50
-              print:hidden
-            "
-            @click="confirmerAnnulation"
+            disabled
+            title="Annulation non disponible : règle de remboursement à valider"
+            class="rounded-lg border border-bordure px-4 py-2 font-medium opacity-50 cursor-not-allowed print:hidden"
           >
-            {{
-              annulationEnCours
-                ? 'Annulation...'
-                : 'Annuler la facture'
-            }}
+            Annulation indisponible
           </button>
 
           <button
-            v-if="
-              facture &&
-              reste <= 0 &&
-              (
-                facture.statut !== 'payee' ||
-                commande?.statut !== 'payee'
-              )
-            "
+            v-if="facture.statut === 'emise' && reste === 0 && !intentionPaiement"
             type="button"
-            :disabled="clotureEnCours"
+            :disabled="clotureEnCours || enregistrementEnCours"
             class="
               rounded-lg
               border
@@ -590,28 +404,14 @@ useHead(() => ({
         </div>
       </div>
 
-      <!-- Erreur annulation -->
-      <p
-        v-if="erreurAnnulation"
-        class="
-          text-sm
-          text-red-600
-          print:hidden
-        "
-      >
-        {{ erreurAnnulation }}
+      <p v-if="facture.clotureEnAttente" class="rounded-lg border border-orange-300 p-3 text-orange-700 print:hidden">
+        Facture soldée : clôture à reprendre. Ne pas ajouter de paiement.
       </p>
-
-      <!-- Erreur clôture -->
-      <p
-        v-if="erreurCloture"
-        class="
-          text-sm
-          text-red-600
-          print:hidden
-        "
-      >
-        {{ erreurCloture }}
+      <p v-if="erreurPaiement" role="alert" class="rounded-lg border border-red-200 p-3 text-red-600 print:hidden">
+        {{ erreurPaiement }}
+      </p>
+      <p v-if="messagePaiement" role="status" class="text-sm text-green-600 print:hidden">
+        {{ messagePaiement }}
       </p>
 
       <!-- Montants facture -->
@@ -886,10 +686,7 @@ useHead(() => ({
 
       <!-- Formulaire paiement -->
       <div
-        v-if="
-          facture.statut === 'emise' &&
-          reste > 0
-        "
+        v-if="intentionPaiement || (facture.statut === 'emise' && reste > 0 && !facture.clotureEnAttente)"
         class="
           rounded-lg
           border
@@ -922,6 +719,7 @@ useHead(() => ({
             <input
               id="montant"
               v-model="montantPaiement"
+              :disabled="!!intentionPaiement || enregistrementEnCours || stockageIndisponible"
               type="number"
               min="0.01"
               :max="reste"
@@ -951,6 +749,7 @@ useHead(() => ({
             <select
               id="mode"
               v-model="modePaiement"
+              :disabled="!!intentionPaiement || enregistrementEnCours || stockageIndisponible"
               class="
                 w-full
                 rounded-lg
@@ -991,16 +790,8 @@ useHead(() => ({
           </div>
         </div>
 
-        <!-- Erreur paiement -->
-        <p
-          v-if="erreurPaiement"
-          class="
-            mt-3
-            text-sm
-            text-red-600
-          "
-        >
-          {{ erreurPaiement }}
+        <p v-if="intentionPaiement" class="mt-3 text-sm text-orange-600">
+          Opération à confirmer : le montant et le mode sont conservés. Réessayer ne créera pas de second paiement pour la même clé.
         </p>
 
         <!-- Bouton paiement -->
@@ -1017,13 +808,13 @@ useHead(() => ({
             disabled:cursor-not-allowed
             disabled:opacity-50
           "
-          :disabled="enregistrementEnCours"
+          :disabled="enregistrementEnCours || clotureEnCours || stockageIndisponible"
           @click="enregistrerPaiement"
         >
           {{
             enregistrementEnCours
               ? 'Enregistrement...'
-              : 'Enregistrer le paiement'
+              : (intentionPaiement ? 'Réessayer ce paiement' : 'Enregistrer le paiement')
           }}
         </button>
       </div>
