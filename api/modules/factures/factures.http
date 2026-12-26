@@ -1,0 +1,123 @@
+# VS Code REST Client — PR 1 : Factures
+# Remplacer les identifiants par ceux de votre base de test.
+# Ne lancer les créations réelles que sur une base prévue pour la démonstration.
+@api = http://localhost:3001
+@token = VOTRE_JETON
+@commandeServie = 000000000000000000000000
+@factureId = 000000000000000000000000
+
+### Santé de l'API — 200 si MongoDB est connecté
+GET {{api}}/sante
+
+### Liste des factures — 200 (un tableau, éventuellement vide)
+GET {{api}}/factures
+Authorization: Bearer {{token}}
+
+### Liste filtrée, triée et paginée — 200
+GET {{api}}/factures?statut=emise&_sort=creeLe&_order=desc&_limit=10&_page=1
+Authorization: Bearer {{token}}
+
+### Recherche par numéro — 200
+GET {{api}}/factures?q=F-
+Authorization: Bearer {{token}}
+
+### Détail d'une facture — 200 si elle existe
+GET {{api}}/factures/{{factureId}}
+Authorization: Bearer {{token}}
+
+### Identifiant mal formé — 400
+GET {{api}}/factures/abc
+Authorization: Bearer {{token}}
+
+### Facture inexistante — 404 si cet identifiant est absent
+GET {{api}}/factures/000000000000000000000000
+Authorization: Bearer {{token}}
+
+### Création — 201 (commande servie, non encore facturée)
+POST {{api}}/factures
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "commandeId": "{{commandeServie}}",
+  "remisePourcentage": 10
+}
+
+### Deuxième création pour la même commande — 409 après le test précédent
+POST {{api}}/factures
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "commandeId": "{{commandeServie}}"
+}
+
+### Remise invalide — 400
+POST {{api}}/factures
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "commandeId": "{{commandeServie}}",
+  "remisePourcentage": 101
+}
+
+### Montant imposé par le client — 400
+POST {{api}}/factures
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "commandeId": "{{commandeServie}}",
+  "total": 1
+}
+
+### Paiements d'une facture — 200
+GET {{api}}/paiements?factureId={{factureId}}
+Authorization: Bearer {{token}}
+
+### Paiement partiel — 201 (adapter au solde et utiliser une nouvelle clé)
+POST {{api}}/paiements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: exemple-001
+
+{
+  "factureId": "{{factureId}}",
+  "montant": 5,
+  "mode": "especes"
+}
+
+### Répétition du même paiement — 200, sans nouvelle insertion
+POST {{api}}/paiements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: exemple-001
+
+{
+  "factureId": "{{factureId}}",
+  "montant": 5,
+  "mode": "especes"
+}
+
+### Paiement supérieur au solde — 409 si facture émise et montant supérieur
+POST {{api}}/paiements
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: exemple-depassement-002
+
+{
+  "factureId": "{{factureId}}",
+  "montant": 100000,
+  "mode": "carte"
+}
+
+### Reprendre une clôture (facture intégralement réglée) — 200
+PATCH {{api}}/factures/{{factureId}}/cloturer
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### Accès sans jeton — 401
+GET {{api}}/factures
